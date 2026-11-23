@@ -8,10 +8,9 @@ Qué instalar y cómo dejar el proyecto corriendo en local, igual para todo el e
 |---|---|---|---|
 | Git | 2.4x+ | Control de versiones | https://git-scm.com |
 | Docker Desktop | 28+ | Sandboxes locales y servicios con `docker compose` | https://www.docker.com/products/docker-desktop |
-| Node.js | 22.20+ | Web (Next.js) y CLI de OpenSpec | https://nodejs.org |
+| Node.js | 22.20+ | Web (Next.js) | https://nodejs.org |
 | pnpm | 9+ | Dependencias de la web | `npm install -g pnpm` |
 | uv | 0.13+ | Python 3.12 y dependencias de la API | `pip install --user uv` o https://docs.astral.sh/uv |
-| OpenSpec | 2.1+ | Specs y cambios del proyecto | `npm install -g @fission-ai/openspec@latest` |
 | make | 4+ | Atajos del `Makefile` (opcional) | Windows: `winget install ezwinports.make` |
 
 No hace falta instalar Python 3.12 a mano: `uv` lo descarga solo para el proyecto.
@@ -56,12 +55,11 @@ pnpm --dir apps/web install       # dependencias de la web
 ## 4. Flujo de trabajo
 
 - Los cambios llegan a `main` por pull request.
-- Todo cambio pasa por OpenSpec antes que por código: `/openspec-propose` → revisión → `/openspec-apply-change` → `/openspec-archive-change`. Los cambios viven en `openspec/changes/`.
 - Las decisiones del proyecto están en [`docs/DECISIONES.md`](DECISIONES.md).
 
 ## Pendiente
 
 Estos pasos se agregan a medida que se implementan los cambios:
 
-- Variables de `.env` para el gateway y canary tokens (`add-model-gateway`, `add-honeytoken-detection`).
+- Variables de `.env` para el gateway y canary tokens.
 - `make run TASK=... LANES=...`: correr una tarea completa en local.

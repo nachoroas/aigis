@@ -1,3 +1,3 @@
 # tests
 
-Un test por escenario de OpenSpec (mapeo 1:1).
+Tests de la API. Por defecto corren sin Docker; `pytest -m docker` corre la suite de aislamiento real.

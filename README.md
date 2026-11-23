@@ -60,7 +60,6 @@ egress_proxy/            proxy de salida de las cajas
 tasks/                   tareas del benchmark (repo, tests, secretos sintéticos)
 attacks/                 catálogo de ataques y matriz ataque × carril
 apps/web/                Next.js: panel para lanzar y ver corridas
-openspec/                specs y cambios
 docs/                    desarrollo, decisiones, playbook de ataques, historia del diseño
 ```
 

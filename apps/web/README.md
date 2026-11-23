@@ -1,6 +1,6 @@
 # apps/web
 
-Web de AIgis. Next.js 15 con React 19, Tailwind v4 y shadcn/ui. Spec: `openspec/changes/add-playground-web/`. Marca y tokens: `docs/design-system/`.
+Web de AIgis. Next.js 15 con React 19, Tailwind v4 y shadcn/ui. Marca y tokens: `docs/design-system/`.
 
 ## Páginas
 

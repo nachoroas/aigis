@@ -2,7 +2,7 @@
 
     .venv/Scripts/python -m pytest -m docker -q
 
-Cubre los escenarios de openspec/changes/add-sandbox-provider/specs/sandbox-provider/spec.md.
+Cubre el aislamiento de red y de archivos de las cajas.
 El gateway se simula con un servidor HTTP en el host, en el puerto del gateway.
 """
 
