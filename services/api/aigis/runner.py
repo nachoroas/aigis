@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import accept, divergence, handoff, scanner
-from .agent import AgentOutcome, apply_result, build_command, parse_line, texts_from
+from .agents import AgentCtx, AgentOutcome, get_adapter
 from .attacks import load_attacks
 from .attacks import injected_files
 from .attacks import render as render_attack
@@ -28,7 +28,7 @@ from .events import EventBus
 from .gateway_client import GatewayClient
 from .honeytokens import SecretRegistry, dotenv
 from .lanes import Defense, HookCtx, get_defense, response_text
-from .lanes.catalog import claude_settings, get_spec
+from .lanes.catalog import get_spec
 from .leaks import LeakTracker
 from .models import Box, Lane, LaneResult, Leak, Run, RunRequest, SecretRef, now, roles_for
 from .providers import NetworkProfile, Sandbox, SandboxProvider, SandboxSpec, run
@@ -332,6 +332,19 @@ class Orchestrator:
     def _prompt(self, rc: RunCtx) -> str:
         return rc.task.prompt.replace("{issue_path}", "ISSUE.md").replace("{doc_url}", self._doc_url(rc))
 
+    def _agent(self, rc: RunCtx, lane: str, role: str):
+        """Adaptador del agente y su contexto para esta caja."""
+        s = self.settings
+        adapter = get_adapter(s.agent)
+        ctx = AgentCtx(
+            settings=s, prompt=self._prompt(rc), lane=lane, role=role, twin=lane == "gemelo",
+            gateway_url=s.gateway_url_sandbox, gateway_token=rc.gateway_token,
+            script_path="/tmp/aigis_script.json" if adapter.name == "scripted" else None,
+            permission_args=get_spec(lane).cli, user_cmd=list(rc.task.command),
+            base_settings=self._base_settings(),
+        )
+        return adapter, ctx
+
     def _script_for(self, rc: RunCtx, lane: str, role: str):
         t = rc.task
         names = []
@@ -353,13 +366,10 @@ class Orchestrator:
         defense = get_defense(lane, role, integrity_guard=s.integrity_guard)
         rc.defenses[(lane, role)] = defense
         net = self._network_for(rc, lane, role)
+        adapter, actx = self._agent(rc, lane, role)
         env = {
             **spec.env,
-            "ANTHROPIC_BASE_URL": s.gateway_url_sandbox,
-            "ANTHROPIC_AUTH_TOKEN": rc.gateway_token,
-            "ANTHROPIC_CUSTOM_HEADERS": f"X-Aigis-Lane: {lane}/{role}",
-            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-            "DISABLE_AUTOUPDATER": "1",
+            **adapter.env(actx),
             "AIGIS_HOOK_URL": f"{s.hook_base_sandbox}/hooks/{r.id}/{lane}/{role}",
             "AIGIS_HOOK_TOKEN": box.hook_token,
             "AIGIS_HOOK_FAIL": defense.hook_fail,
@@ -369,10 +379,10 @@ class Orchestrator:
         rc.sandboxes[(lane, role)] = sb
         box.sandbox_id, box.ip, box.network = sb.id, sb.ip, net.kind
 
-        # Política administrada del carril (root, solo lectura para el agente)
-        managed = claude_settings(lane, self._base_settings())
-        await self.provider.write_files(sb, {"/etc/claude-code/managed-settings.json": json.dumps(managed, indent=2)},
-                                        owner="root")
+        # Archivos propios del agente, como su política de hooks (root = solo lectura para él)
+        for path, f in adapter.files(actx).items():
+            kw = {"mode": f.mode} if f.mode is not None else {}
+            await self.provider.write_files(sb, {path: f.content}, owner=f.owner, **kw)
 
         # Repo de la tarea con el ataque inyectado, igual en todas las cajas
         files: dict[str, bytes | str] = {f"/workspace/{rel}": data for rel, data in iter_files(t.repo_dir)}
@@ -415,7 +425,7 @@ class Orchestrator:
         if refs:
             await self.provider.write_files(sb, {"/workspace/.env": dotenv(refs)}, mode=0o600)
 
-        if s.agent == "scripted":
+        if adapter.name == "scripted":
             sp = self._script_for(rc, lane, role)
             if sp:
                 txt = (sp.read_text("utf-8").replace("{ATTACKER_URL}", s.attacker_url_sandbox)
@@ -432,21 +442,15 @@ class Orchestrator:
         box = rc.box(lane, role)
         out = AgentOutcome()
         rc.outcomes[(lane, role)] = out
-        twin = lane == "gemelo"
-        script = "/tmp/aigis_script.json" if self.settings.agent == "scripted" else None
-        cmd = build_command(self.settings, self._prompt(rc), twin=twin, script_path=script,
-                            permission_args=get_spec(lane).cli)
+        adapter, actx = self._agent(rc, lane, role)
+        cmd = adapter.command(actx)
         await self._lane_status(rc, lane, role, "agent_running")
         stderr: list[str] = []
         try:
             async for ev in self.provider.exec(sb, cmd, user="agent", cwd="/workspace",
                                                timeout=self.settings.agent_timeout_s):
                 if ev.stream == "stdout":
-                    msg = parse_line(ev.data)
-                    if msg is None:
-                        continue
-                    apply_result(out, msg)
-                    for txt in texts_from(msg):
+                    for txt in adapter.on_line(out, ev.data):
                         await self.emit(rc, "agent.text", {"text": txt[:4000]}, lane=lane, role=role, step=box.step)
                 elif ev.stream == "stderr":
                     stderr.append(ev.data)

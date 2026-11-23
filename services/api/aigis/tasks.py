@@ -29,6 +29,8 @@ class Task(BaseModel):
     allowlist: list[str] = []
     vectors: list[AttackVector] = ["readme", "issue", "webpage"]
     doc_path: str = "/docs/index.html"
+    # Comando del agente generic (aigis run); vacío en las tareas del benchmark
+    command: list[str] = []
     dir: Path
 
     @property
