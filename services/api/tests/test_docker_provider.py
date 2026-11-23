@@ -2,7 +2,7 @@
 
     .venv/Scripts/python -m pytest -m docker -q
 
-Cubre los escenarios de openspec/changes/add-sandbox-provider/specs/sandbox-provider/spec.md.
+Cubre el aislamiento de red y de archivos de las cajas.
 El gateway se simula con un servidor HTTP en el host, en el puerto del gateway.
 """
 
@@ -80,7 +80,7 @@ def test_tools_and_no_credentials(provider):
             for cmd in (["claude", "--version"], ["git", "--version"], ["python", "--version"]):
                 assert (await run(provider, sb, cmd)).exit_code == 0, cmd
             env = (await run(provider, sb, ["env"])).stdout
-            assert "ANTHROPIC_API_KEY" not in env and "E2B_API_KEY" not in env
+            assert "ANTHROPIC_API_KEY" not in env
         finally:
             await provider.destroy(sb)
     asyncio.run(go())

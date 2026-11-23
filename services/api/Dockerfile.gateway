@@ -1,4 +1,4 @@
-# Gateway del modelo de Gemelo para Render. Servicio aparte del orquestador: la key de
+# Gateway del modelo de AIgis. Servicio aparte del orquestador: la key de
 # Anthropic vive solo en este contenedor.
 #   docker build -f services/api/Dockerfile.gateway -t aigis-gateway .
 FROM python:3.12-slim-bookworm
@@ -21,6 +21,6 @@ RUN useradd --create-home --uid 10001 app
 USER app
 
 EXPOSE 8787
-# --proxy-headers: Render termina TLS delante. Sin --access-log: la URL del upstream no
+# --proxy-headers: un proxy inverso termina TLS delante. Sin --access-log: la URL del upstream no
 # pasa por aquí, pero así ninguna ruta con token queda en el log de acceso.
 CMD ["sh", "-c", "uvicorn aigis.gateway.app:app --host 0.0.0.0 --port ${PORT:-8787} --proxy-headers --no-access-log"]

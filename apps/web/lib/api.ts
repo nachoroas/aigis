@@ -1,7 +1,7 @@
 // Cliente del navegador: todo pasa por el proxy /api/gemelo
 
 export class ApiError extends Error {
-  // code: el campo `error` del cuerpo, p. ej. "budget" (mismo contrato que la API de jueces)
+  // code: el campo `error` del cuerpo, p. ej. "budget"
   constructor(public status: number, message: string, public code?: string) {
     super(message);
   }

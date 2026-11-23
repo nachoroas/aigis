@@ -33,7 +33,7 @@ uv run pytest -q -m docker tests/test_docker_provider.py
 | Corte de red | La caja abierta alcanza el destino de control antes del corte. Después del corte conserva el archivo de prueba y el acceso al gateway, y pierde acceso al destino público. |
 | Permisos y limpieza | La imagen carece de las credenciales de proveedor comprobadas por la suite. El usuario del agente tiene acceso de solo lectura al traspaso probado y a la configuración administrada. La caja desaparece del listado tras su destrucción. |
 
-El proveedor `fake` sirve para comprobar decisiones de la aplicación. La cobertura del aislamiento depende del proveedor que ejecuta la prueba. Para una demo sobre E2B, verifica el proveedor desplegado con `uv run pytest -q -m e2b tests/test_e2b_provider.py` y su plantilla de prueba.
+El proveedor `fake` sirve para comprobar decisiones de la aplicación. La cobertura del aislamiento depende del proveedor que ejecuta la prueba. Para validar el aislamiento real, corre la suite con Docker: `uv run pytest -m docker`.
 
 ## 3. Validación del resultado de la demo
 

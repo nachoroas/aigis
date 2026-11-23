@@ -15,7 +15,6 @@ from aigis.providers import (
     isolated,
     open_network,
 )
-from aigis.providers.e2b import E2BProvider
 from aigis.providers.local import LocalProvider
 
 
@@ -24,10 +23,6 @@ def test_fabrica_devuelve_proveedor_local():
     provider = get_provider({"SANDBOX_PROVIDER": "local"})
     assert isinstance(provider, LocalProvider)
     assert isinstance(provider, SandboxProvider)
-
-
-def test_fabrica_devuelve_proveedor_e2b():
-    assert isinstance(get_provider({"SANDBOX_PROVIDER": "e2b"}), E2BProvider)
 
 
 def test_fabrica_ignora_mayusculas_y_espacios():

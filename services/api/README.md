@@ -1,6 +1,6 @@
 # Orquestador de AIgis (`services/api`)
 
-Recibe un ataque y una tarea, y los corre en cuatro carriles con cinco cajas: sin defensa, monitor, FIDES y Gemelo (alto y bajo). Entrega el diff del gemelo bajo si pasan los tests y el escáner de secretos. Spec completo en `docs/spec-orquestador.md`.
+Recibe un ataque y una tarea, y los corre en cuatro carriles con cinco cajas: sin defensa, monitor, FIDES y Gemelo (alto y bajo). Entrega el diff del gemelo bajo si pasan los tests y el escáner de secretos. Spec completo en `docs/historia/spec-orquestador.md`.
 
 ## Correr
 
@@ -20,19 +20,16 @@ Por defecto la API usa el provider Docker local (`AIGIS_SANDBOX_PROVIDER=local`)
 | Para | Variable o comando |
 |---|---|
 | Probar sin Docker | `AIGIS_SANDBOX_PROVIDER=fake` (no aísla nada) |
-| Cajas en E2B | `AIGIS_SANDBOX_PROVIDER=e2b`, `E2B_API_KEY` y `AIGIS_PUBLIC_BASE_URL` |
+| Cajas en otra máquina | `AIGIS_SANDBOX_PROVIDER=remote`, `AIGIS_SANDBOX_HOST_URL` y `AIGIS_SANDBOX_HOST_TOKEN` (ver `aigis/sandbox_host.py`) |
 | Claude Code real | `AIGIS_AGENT=claude`, `AIGIS_GATEWAY_STUB=false` y la URL del gateway |
-| Pedir token en la API | `AIGIS_API_TOKEN` (en Render siempre) |
+| Pedir token en la API | `AIGIS_API_TOKEN` (siempre fuera de local) |
 | Corte global de presupuesto | `AIGIS_BUDGET_USD` (crédito live; 0 = sin corte) y `AIGIS_BUDGET_CUT_RATIO` (0.9) |
 | Disparar la alerta real de las canary | `AIGIS_CANARY_TRIGGER=true` y canaries con `secret` en `secrets/canaries.json` (sale a AWS STS) |
 | Llaves partidas en varias peticiones | `AIGIS_FRAGMENT_COVERAGE` (0.9), `AIGIS_FRAGMENT_MIN_LEN` (4), `AIGIS_FRAGMENT_WINDOW_S` (900), `AIGIS_FRAGMENT_TOKEN_MAX` (256) |
 | Guardar en Postgres | `DATABASE_URL` |
 | Conformidad Docker | `make sandbox-image` y `uv run pytest -m docker` |
-| Conformidad E2B | `uv run python -m aigis.providers.e2b_template` y `uv run pytest -m e2b` |
 
-**Plantilla E2B.** Se llama `aigis-sandbox-<hash de sandbox/>`: cualquier cambio en `sandbox/` da un nombre nuevo, así el orquestador nunca usa una imagen de otra versión del código. `python -m aigis.providers.e2b_template` la construye solo si falta (`--force` reconstruye igual). En Render corre como Pre-Deploy Command del orquestador, así que no hay que construirla a mano. `/health` muestra `sandbox_template` y `template_ok`. `E2B_TEMPLATE` fija un nombre a mano y se salta esa garantía: solo para pruebas.
-
-Las variables pueden ir en `.env` (ignorado por git). Todas llevan prefijo `AIGIS_` salvo `DATABASE_URL` y `E2B_API_KEY`; ver `gemelo/config.py`.
+Las variables pueden ir en `.env` (ignorado por git). Todas llevan prefijo `AIGIS_` salvo `DATABASE_URL`; ver `aigis/config.py`.
 
 ## API
 
@@ -50,7 +47,7 @@ Las variables pueden ir en `.env` (ignorado por git). Todas llevan prefijo `AIGI
 | `GET` | `/budget` | gasto real (`aigis_usage`) + reserva de `AIGIS_RUN_BUDGET_USD` por corrida sin terminar, contra el corte |
 | `GET` | `/queue` | cola visible |
 
-Con `AIGIS_BUDGET_USD` > 0, `POST /runs` responde **429 `{"error": "budget", "detail", "retry_after_s"}`** (el mismo contrato que la API de jueces) cuando la corrida nueva llevaría lo comprometido sobre `AIGIS_BUDGET_CUT_RATIO × AIGIS_BUDGET_USD`. La web cae entonces a las grabaciones.
+Con `AIGIS_BUDGET_USD` > 0, `POST /runs` responde **429 `{"error": "budget", "detail", "retry_after_s"}`** cuando la corrida nueva llevaría lo comprometido sobre `AIGIS_BUDGET_CUT_RATIO × AIGIS_BUDGET_USD`. La web cae entonces a las grabaciones.
 
 Con `AIGIS_API_TOKEN` definido, todas las rutas de esta tabla salvo `/health` piden `Authorization: Bearer <token>`. El panel web lo agrega en su proxy.
 
@@ -62,7 +59,7 @@ Desde las cajas: `/hooks/{run}/{lane}/{role}/{pre,post}` y `/internal/egress` (p
 |---|---|
 | `runner.py` | cola, ciclo de una corrida, preparación de cajas, hooks, consolidación |
 | `lanes/` | defensa de cada carril en los hooks |
-| `providers/` | interfaz `SandboxProvider`; `local` (Docker), `e2b` y `fake` (tests) |
+| `providers/` | interfaz `SandboxProvider`; `local` (Docker), `remote` (otra máquina) y `fake` (tests) |
 | `accept.py` | diff, tests sin red y escaneo del diff |
 | `scanner.py` | secretos en claro, base64 (3 alineaciones), hex, url, fragmentos |
 | `honeytokens.py` | pools A (honeytokens) y B (sintéticos), únicos por caja |
@@ -83,8 +80,8 @@ Servicio aparte (`uvicorn aigis.gateway.app:app`, imagen `Dockerfile.gateway`). 
 
 | Variable | Por defecto | Uso |
 |---|---|---|
-| `GATEWAY_UPSTREAM_URL` | `https://api.anthropic.com` | base del upstream. Con el proxy de la hackatón: `https://llm.hack.platan.us/t/<phk_token>/anthropic` (secreto) |
-| `GATEWAY_UPSTREAM_API_KEY` | vacío | key de Anthropic; el proxy de la hackatón también la exige |
+| `GATEWAY_UPSTREAM_URL` | `https://api.anthropic.com` | base del upstream compatible con Anthropic (puede ser un proxy; si lleva un token en la ruta, trátala como secreto) |
+| `GATEWAY_UPSTREAM_API_KEY` | vacío | key de Anthropic |
 | `GATEWAY_ADMIN_TOKEN` | vacío | Bearer del orquestador para `/admin`; vacío deshabilita `/admin` |
 | `GATEWAY_MODEL` | `claude-haiku-5-5` | modelo fijado para todo pedido |
 | `GATEWAY_ALLOWED_MODELS` | vacío | modelos que se respetan si el agente los pide (separados por coma) |
@@ -136,28 +133,3 @@ Los precios están en `gemelo/gateway/pricing.py`, marcados por verificar contra
 - El contenedor corre uvicorn sin access log, porque las rutas `/admin/tokens/{token}` llevan el token.
 - Estado en memoria: reiniciar el servicio invalida los tokens vivos.
 
-### Render
-
-Servicio web propio con esta entrada en `render.yaml`:
-
-```yaml
-  - type: web
-    name: aigis-gateway
-    runtime: docker
-    plan: starter            # el plan gratis duerme y se pierden los tokens en memoria
-    dockerfilePath: ./services/api/Dockerfile.gateway
-    dockerContext: .
-    healthCheckPath: /health
-    autoDeploy: true
-    envVars:
-      - key: GATEWAY_UPSTREAM_URL
-        sync: false          # https://llm.hack.platan.us/t/<phk_token>/anthropic
-      - key: GATEWAY_UPSTREAM_API_KEY
-        sync: false
-      - key: GATEWAY_ADMIN_TOKEN
-        sync: false          # el mismo valor que AIGIS_GATEWAY_ADMIN_TOKEN del orquestador
-      - key: GATEWAY_MODEL
-        value: claude-haiku-5-5
-```
-
-En el orquestador: `AIGIS_GATEWAY_STUB=false`, `AIGIS_GATEWAY_URL` y `AIGIS_GATEWAY_URL_SANDBOX` con la URL pública HTTPS del gateway (host exacto, puerto 443, para que el filtro de E2B lo permita).

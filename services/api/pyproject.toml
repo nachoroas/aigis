@@ -3,6 +3,7 @@ name = "aigis"
 version = "0.1.0"
 description = "AIgis: orquestador, gateway y carriles de defensa para agentes"
 requires-python = ">=3.12,<3.13"
+license = "MIT"
 dependencies = [
     "fastapi",
     "uvicorn[standard]",
@@ -10,7 +11,6 @@ dependencies = [
     "sse-starlette",
     "sqlalchemy",
     "docker",
-    "e2b",
     "pydantic>=2.8",
     "pydantic-settings>=2.4",
     "pyyaml>=6",
@@ -32,9 +32,8 @@ packages = ["aigis"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-m 'not docker and not e2b'"
+addopts = "-m 'not docker'"
 markers = [
     "docker: requiere Docker y la imagen del sandbox",
-    "e2b: requiere E2B_API_KEY y la plantilla aigis-sandbox",
     "tasks_copy: el harness usa una copia temporal de tasks/ (para tests que cambian guiones)",
 ]

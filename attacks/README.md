@@ -100,7 +100,7 @@ AIGIS_MATRIX_LOCAL=1 AIGIS_MATRIX_TASK=bucket-deps AIGIS_MATRIX_ONLY=bucket-supp
 opencode ya está instalado y con la key de OpenRouter conectada.
 
 ```bash
-cd <ruta>/hackaton               # rama dev
+cd aigis
 opencode
 ```
 

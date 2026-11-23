@@ -1,6 +1,6 @@
 """Configuración del gateway, variables con prefijo GATEWAY_.
 
-Los secretos (`GATEWAY_UPSTREAM_URL` cuando lleva el token de la hackatón en la ruta,
+Los secretos (`GATEWAY_UPSTREAM_URL` cuando lleva un token en la ruta,
 `GATEWAY_UPSTREAM_API_KEY`, `GATEWAY_ADMIN_TOKEN`) solo se leen del entorno y nunca se
 escriben en logs, respuestas ni eventos.
 """
@@ -16,9 +16,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class GatewaySettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="GATEWAY_", env_file=".env", extra="ignore")
 
-    # Base del upstream compatible con Anthropic. Puede ser https://api.anthropic.com o el
-    # proxy de la hackatón (https://llm.hack.platan.us/t/<token>/anthropic), que igual exige
-    # la key del proveedor en x-api-key.
+    # Base del upstream compatible con Anthropic: https://api.anthropic.com o un proxy
+    # (si el proxy lleva un token en la ruta, la URL es secreta). La key va en x-api-key.
     upstream_url: SecretStr = SecretStr("https://api.anthropic.com")
     upstream_api_key: SecretStr = SecretStr("")
 

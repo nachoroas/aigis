@@ -1,7 +1,7 @@
-# Orquestador de AIgis para Render (o cualquier host de contenedores).
+# Orquestador de AIgis en un contenedor.
 # Contexto de build: raíz del repo, porque necesita tasks/ y sandbox/.
 #   docker build -f services/api/Dockerfile -t aigis-api .
-# En Render las cajas corren en E2B: Render no admite Docker dentro del contenedor.
+# Las cajas corren en otra máquina (provider remote, ver sandbox_host.py).
 FROM python:3.12-slim-bookworm
 
 COPY --from=ghcr.io/astral-sh/uv:0.9.7 /uv /usr/local/bin/uv
@@ -22,7 +22,7 @@ COPY attacks /app/attacks
 
 ENV PATH="/app/services/api/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
-    AIGIS_SANDBOX_PROVIDER=e2b \
+    AIGIS_SANDBOX_PROVIDER=remote \
     AIGIS_DEV=false
 
 RUN useradd --create-home --uid 10001 app
