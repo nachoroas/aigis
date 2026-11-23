@@ -1,6 +1,6 @@
 import { SiteHeader } from "@/components/site/site-header";
 
-// Landing pública y login: la barra superior va sin menú, la demo vive en /demo detrás del login
+// Login: la barra superior va sin menú, la demo vive en /demo detrás del login
 export default function LandingLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">

@@ -14,7 +14,7 @@ from aigis.gateway.pricing import PriceTable, Usage
 
 ADMIN = "admin-test-token"
 UPSTREAM_KEY = "sk-ant-test-upstream-key-NO-DEBE-SALIR"
-PHK = "phk_secreto_de_la_hackaton"
+PHK = "phk_secreto_de_prueba"
 A = {"Authorization": f"Bearer {ADMIN}"}
 
 

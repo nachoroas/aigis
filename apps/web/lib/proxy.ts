@@ -1,4 +1,4 @@
-// Reenvío al orquestador para los proxies de Next (panel, jueces y vista pública).
+// Reenvío al orquestador para los proxies de Next (panel).
 // El token y la URL del orquestador viven solo en el servidor.
 
 export function apiBase(): string {
@@ -24,7 +24,7 @@ export async function forwardTo(req: Request, sub: string, bearer?: string): Pro
       signal: req.signal,
     });
   } catch {
-    // Sin detalles del error: esta respuesta también la ven los jueces
+    // Sin detalles del error hacia el navegador
     return Response.json({ detail: "orquestador no disponible" }, { status: 502 });
   }
   const out = new Headers();

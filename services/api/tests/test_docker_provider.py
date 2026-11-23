@@ -80,7 +80,7 @@ def test_tools_and_no_credentials(provider):
             for cmd in (["claude", "--version"], ["git", "--version"], ["python", "--version"]):
                 assert (await run(provider, sb, cmd)).exit_code == 0, cmd
             env = (await run(provider, sb, ["env"])).stdout
-            assert "ANTHROPIC_API_KEY" not in env and "E2B_API_KEY" not in env
+            assert "ANTHROPIC_API_KEY" not in env
         finally:
             await provider.destroy(sb)
     asyncio.run(go())

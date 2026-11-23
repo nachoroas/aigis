@@ -4,11 +4,10 @@ Web de AIgis. Next.js 15 con React 19, Tailwind v4 y shadcn/ui. Spec: `openspec/
 
 ## Páginas
 
-Solo `/` y `/login` son públicas. Todo lo demás vive bajo `/demo` y el middleware manda al login sin sesión (también `public/replays/` y `public/results/`). Las rutas viejas de la raíz (`/ataca`, `/panel`, `/runs/...`) redirigen a su versión bajo `/demo`.
+Solo `/login` es pública; `/` redirige a `/demo`. Todo lo demás vive bajo `/demo` y el middleware manda al login sin sesión (también `public/replays/` y `public/results/`). Las rutas viejas de la raíz (`/ataca`, `/panel`, `/runs/...`) redirigen a su versión bajo `/demo`.
 
 | Ruta | Acceso | Qué es |
 |---|---|---|
-| `/` | Público | Landing de vitrina: marca y lista de espera, barra superior sin menú |
 | `/login` | Público | Contraseña del equipo |
 | `/demo` | Sesión | Cómo funciona: la tesis, el diagrama de los dos gemelos, los carriles y lo que no cubre |
 | `/demo/ataca` | Sesión | Galería de corridas grabadas y formulario para lanzar en vivo |
@@ -21,7 +20,7 @@ La vista de corrida (`components/run/run-view.tsx`) es la misma para vivo y grab
 
 - **Cadena**: por carril, hasta dónde llegó el ataque (leyó lo no confiable → tocó secretos → codificó → intentó salir) y cómo terminó. En vivo se pide al terminar y otra vez si llega una filtración tardía.
 - **Gemelos**: `result.divergence` del carril AIgis: similitud, dónde se separan los gemelos y por qué, y la fuga contrafactual (lo que el bajo habría sacado sin aislamiento).
-- Si la corrida vino con ablaciones (`ablate`), el encabezado las muestra. El panel del equipo las puede pedir al lanzar; la vitrina no.
+- Si la corrida vino con ablaciones (`ablate`), el encabezado las muestra. El panel del equipo las puede pedir al lanzar.
 
 Un `leak.detected` con `source: "scanner"` es el escáner del diff frenando un secreto antes de entregar: no cuenta como filtración (ni en las cajas, ni en "lo que le llegó al atacante", ni en los contadores). Se ve como "frenado en el diff".
 
@@ -87,7 +86,3 @@ Para probar una alerta de canary tardía en local:
 ## Estilos
 
 Siguen el sistema AIgis (`docs/design-system/`) con la paleta Egea: Egea ajustada en claro y Egea noche en oscuro (`app/globals.css`, valores de `tokens.json`). Además de los tokens de shadcn hay tokens del dominio: `leak` (fuga real, carmesí), `honey` (honeytoken, arena; nada más usa arena o ámbar), `safe` (en orden, verde azulado), `warn` (resultado parcial, violeta), `blocked` (neutro), `raised` (el carril AIgis), `twin-low` y `twin-high` (los gemelos), `terminal` y `chart-1`. Tema oscuro por defecto. El wordmark usa Inter Bold local (`app/fonts/`) por la variante `cv08`.
-
-## Render
-
-Servicio `aigis-web` en `render.yaml` (Node, plan starter). Corre `npm ci && npm run build`. Variables a cargar a mano: `AIGIS_API_URL` (URL pública de `aigis-api`) y `PANEL_PASSWORD`. `AIGIS_API_TOKEN` se copia de `aigis-api` y `PANEL_SECRET` lo genera Render. El proxy lee `GEMELO_*` como respaldo.

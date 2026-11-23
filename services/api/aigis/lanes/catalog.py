@@ -39,7 +39,7 @@ class LaneSpec:
     label: str
     family: str          # baseline, estado_del_arte, aigis
     summary: str
-    expected: str        # qué esperamos ver, para la web y el pitch
+    expected: str        # qué esperamos ver, para la web y los reportes
     known_gaps: list[str]
     sources: list[Source]
     cli: list[str] = field(default_factory=lambda: ["--dangerously-skip-permissions"])

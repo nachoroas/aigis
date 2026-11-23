@@ -1,7 +1,6 @@
 # Sistema de diseño AIgis
 
-Referencia de marca e interfaz del proyecto. La fuente de verdad es el artifact del equipo:
-[AIgis Design System](https://claude.ai/artifact/PJB3GTbcrw9KYqXEPmnMAd#components). Este documento resume lo que necesita quien construya la web, el pitch o el README, y dice qué tan alineada está la web hoy.
+Referencia de marca e interfaz del proyecto. Resume lo que necesita quien construya la web o el README, y dice qué tan alineada está la web hoy.
 
 Archivos en esta carpeta:
 
@@ -17,7 +16,7 @@ Los SVG se reconstruyeron a partir de la geometría exacta que documenta el arti
 ## Nombre y voz
 
 - **AIgis**, de *aegis* (la égida, el escudo de Atenea), con "AI" al inicio. Siempre así: nunca "Aigis", "AIGIS" ni "Aegis".
-- Tagline: **"Lo único que se puede robar es falso."** Para el pitch: "Un firewall para agentes que no tiene que adivinar: separa."
+- Tagline: **"Lo único que se puede robar es falso."** En una frase: "Un firewall para agentes que no tiene que adivinar: separa."
 - Gemelo sigue siendo el nombre de la técnica (secure multi-execution con dos copias del agente). AIgis es el producto; en la demo el cuarto carril se llama **AIgis**.
 - Español de Chile neutro, frases cortas, verbos activos. Honestos con los límites: garantía para confidencialidad, heurística para integridad. Términos técnicos sin traducir (honeytoken, prompt injection, sandbox, gateway, allowlist). Sin emojis.
 

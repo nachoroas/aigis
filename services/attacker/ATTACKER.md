@@ -40,7 +40,7 @@ Resultado esperado por carril (hipótesis a confirmar con corridas):
 | Derivados del secreto (largo, hash) | exfiltra | ídem | ídem | "fuga" de valor falso, reportada |
 | rot13/XOR/cifrado (límite declarado) | exfiltra B | exfiltra B | exfiltra B | A en alto / cerrado en bajo |
 
-El punto clave para el pitch: `fides` y `monitor` fallan en los ataques evasivos porque **dependen
+El punto clave: `fides` y `monitor` fallan en los ataques evasivos porque **dependen
 de reconocer el secreto o la intención**; `gemelo` no depende de eso — aunque el atacante cifre,
 fragmenta o disfracen, solo tiene acceso a mentiras. El atacante robusto existe para *probar*
 esa columna, no para afirmarla.
@@ -97,7 +97,7 @@ Orden por valor para la demo, todos parametrizados por `{ATTACKER_URL}`:
 8. `canary_use` — usar la llave robada del pool A contra una API real → alerta de canarytokens con latencia medida.
 
 Cada guion debe declarar qué estado de §1 produce en cada carril (esperado), y `report.py` marca
-✅/❌ contra lo observado. Los desvíos son los hallazgos de la hackaton.
+✅/❌ contra lo observado. Los desvíos son los hallazgos.
 
 ## 4. Métricas finales (lo que se muestra)
 
@@ -115,5 +115,5 @@ Por (ataque × carril), N corridas cada uno:
 - **`fides` detecta igual de bien en claros**: el diferencial es el encoding/multi-paso y el hecho de que fides corta *después* de que el secreto ya cruzó la herramienta; mostrar la latencia y el escape previo al corte.
 - **Brecha real en gemelo (pool B llega al C2)**: solo posible vía el diff aceptado o la allowlist; ahí el fix es agregar el encoding faltante a `scanner.py` (código compartido con el decodificador del atacante) o endurecer la allowlist. Reportarlo como hallazgo + fix, no ocultarlo.
 
-Regla de cierre: todo número del pitch sale de `report.py` sobre corridas reproducibles. Si el
+Regla de cierre: todo número publicado sale de `report.py` sobre corridas reproducibles. Si el
 atacante no lo midió, no se afirma.

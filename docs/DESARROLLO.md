@@ -32,9 +32,8 @@ No hace falta instalar Python 3.12 a mano: `uv` lo descarga solo para el proyect
 ## 2. Primer setup
 
 ```bash
-git clone https://github.com/platanus-hack/platanus-hack-26-cl-team-13.git
-cd platanus-hack-26-cl-team-13
-git checkout dev
+git clone https://github.com/nachoroas/aigis.git
+cd aigis
 
 cp .env.example .env              # completar solo lo necesario; no commitear .env
 
@@ -56,7 +55,7 @@ pnpm --dir apps/web install       # dependencias de la web
 
 ## 4. Flujo de trabajo
 
-- Se trabaja en la rama `dev`. `main` solo recibe lo estable.
+- Los cambios llegan a `main` por pull request.
 - Todo cambio pasa por OpenSpec antes que por código: `/openspec-propose` → revisión → `/openspec-apply-change` → `/openspec-archive-change`. Los cambios viven en `openspec/changes/`.
 - Las decisiones del proyecto están en [`docs/DECISIONES.md`](DECISIONES.md).
 
@@ -64,5 +63,5 @@ pnpm --dir apps/web install       # dependencias de la web
 
 Estos pasos se agregan a medida que se implementan los cambios:
 
-- Variables de `.env` para el gateway, E2B y canary tokens (`add-model-gateway`, `add-honeytoken-detection`).
+- Variables de `.env` para el gateway y canary tokens (`add-model-gateway`, `add-honeytoken-detection`).
 - `make run TASK=... LANES=...`: correr una tarea completa en local.

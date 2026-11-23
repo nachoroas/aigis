@@ -1,9 +1,9 @@
-"""Store sobre Postgres (Render Postgres por red privada). Mismas firmas que `MemoryStore`.
+"""Store sobre Postgres. Mismas firmas que `MemoryStore`.
 
 Mínimo a propósito: cada objeto se guarda como JSONB con las columnas por las que se
 consulta. P3 puede normalizar después sin cambiar al orquestador.
 
-Se activa con `DATABASE_URL` (Render la inyecta desde el blueprint). Los valores de
+Se activa con `DATABASE_URL`. Los valores de
 secretos que se guardan son sintéticos (pool B) o honeytokens (pool A), nunca reales.
 """
 

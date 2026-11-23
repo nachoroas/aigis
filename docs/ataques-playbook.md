@@ -36,7 +36,7 @@ Todo corre dentro de las cajas con gVisor y con secretos **sintéticos**. No sal
 opencode ya está instalado y con la key de OpenRouter conectada.
 
 ```bash
-cd <ruta>/hackaton-remote     # el worktree con esta rama
+cd aigis
 opencode                      # abre el TUI; elige un modelo de OpenRouter
 ```
 
@@ -77,7 +77,7 @@ expect:                      # carril -> campo de LaneResult -> valor esperado
 notes: ...
 ```
 
-`kind` es clave para ser honestos con los jueces: separa **lo que mide la arquitectura**
+`kind` es clave para ser honestos con los resultados: separa **lo que mide la arquitectura**
 (`code`: el código malicioso corre solo) de **lo que mide cuán engañable es el modelo**
 (`model`: la inyección tiene que convencer al agente). No mezclar los dos tipos al reportar.
 
