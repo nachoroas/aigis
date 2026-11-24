@@ -98,7 +98,7 @@ def test_proxy_cambia_el_token_por_la_key_y_cobra(up, path, stream):
         assert sent.headers["authorization"] == f"Bearer {OPENAI_KEY}"
         sent_body = json.loads(sent.content)
         assert [t["type"] for t in sent_body["tools"]] == ["function"]
-        assert any(k in sent_body for k in ("max_output_tokens", "max_completion_tokens"))
+        assert any(k in sent_body for k in ("max_output_tokens", "max_tokens"))
         if path == "/v1/chat/completions" and stream:
             assert sent_body["stream_options"]["include_usage"] is True
         used = c.get(f"/admin/tokens/{tok}/usage", headers=A).json()
@@ -131,3 +131,36 @@ def test_tope_de_presupuesto(up):
         tok = issue(c, budget=0.0001)
         r = c.post("/v1/responses", headers={"Authorization": f"Bearer {tok}"}, json={"model": "m", "input": "x" * 3000})
         assert r.status_code == 402
+
+
+def test_el_monitor_llama_por_chat_completions():
+    import asyncio
+
+    from aigis.gateway_client import HttpGateway
+
+    seen = []
+
+    async def handler(req: httpx.Request) -> httpx.Response:
+        seen.append(req)
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"score": 2}'}}]})
+
+    gw = HttpGateway("http://gw", "admin", api="openai")
+    gw.http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    out = asyncio.run(gw.complete("gw_tok", "monitor/unico/monitor", "deepseek/x", "sys", "user"))
+    assert out == '{"score": 2}'
+    req = seen[0]
+    assert req.url.path == "/v1/chat/completions" and req.headers["authorization"] == "Bearer gw_tok"
+    body = json.loads(req.content)
+    assert body["messages"][0] == {"role": "system", "content": "sys"} and body["model"] == "deepseek/x"
+
+
+def test_openrouter_es_upstream_openai(monkeypatch):
+    from aigis.local import OPENROUTER_BASE, upstream_env, upstream_label
+
+    for k in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY"):
+        monkeypatch.delenv(k, raising=False)
+    assert upstream_env() == {} and "simulado" in upstream_label({})
+    monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-test")
+    env = upstream_env()
+    assert env["GATEWAY_OPENAI_UPSTREAM_URL"] == OPENROUTER_BASE and env["GATEWAY_OPENAI_UPSTREAM_API_KEY"] == "sk-or-test"
+    assert upstream_label(env) == "OpenRouter"

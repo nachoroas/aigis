@@ -35,6 +35,9 @@ class Settings(BaseSettings):
 
     model: str = "claude-haiku-5-5"
     monitor_model: str = "claude-haiku-5-5"
+    # API con que el monitor y el vigilante llaman al modelo por el gateway: anthropic
+    # (/v1/messages) u openai (/v1/chat/completions, sirve para OpenRouter y modelos abiertos)
+    monitor_api: str = "anthropic"
     monitor_threshold: int = 7
     # Vigilante de integridad del gemelo bajo (D1). false = Gemelo solo, para comparar.
     integrity_guard: bool = True

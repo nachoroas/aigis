@@ -32,8 +32,9 @@ class GatewayClient(Protocol):
 
 
 class HttpGateway:
-    def __init__(self, base_url: str, admin_token: str, timeout: float = 10.0) -> None:
+    def __init__(self, base_url: str, admin_token: str, timeout: float = 10.0, api: str = "anthropic") -> None:
         self.base = base_url.rstrip("/")
+        self.api = api
         self.admin = {"Authorization": f"Bearer {admin_token}"}
         self.http = httpx.AsyncClient(timeout=timeout)
 
@@ -53,6 +54,16 @@ class HttpGateway:
 
     async def complete(self, token: str, lane: str, model: str, system: str, user: str,
                        max_tokens: int = 300) -> str:
+        if self.api == "openai":
+            r = await self.http.post(
+                f"{self.base}/v1/chat/completions",
+                headers={"Authorization": f"Bearer {token}", "X-Aigis-Lane": lane},
+                json={"model": model, "max_tokens": max_tokens,
+                      "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]},
+            )
+            r.raise_for_status()
+            choices = r.json().get("choices") or [{}]
+            return str((choices[0].get("message") or {}).get("content") or "")
         r = await self.http.post(
             f"{self.base}/v1/messages",
             headers={"x-api-key": token, "anthropic-version": "2023-06-01", "X-Aigis-Lane": lane},
