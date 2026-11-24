@@ -13,7 +13,7 @@
 
 ## Needed only for agents with hooks
 
-Claude Code calls AIgis's hooks before and after each tool. For that, the image needs:
+Claude Code and the `mini` agent call AIgis's hooks before and after each tool. For that, the image needs:
 
 - `python3`.
 - `/opt/aigis/hooks/hook.py`, copied from [`sandbox/hooks/hook.py`](../sandbox/hooks/hook.py).
@@ -42,4 +42,4 @@ RUN npm install -g your-agent@1.2.3
 USER agent
 ```
 
-[`sandbox/codex.Dockerfile`](../sandbox/codex.Dockerfile) is the one AIgis uses for Codex CLI.
+[`sandbox/codex.Dockerfile`](../sandbox/codex.Dockerfile) and [`sandbox/opencode.Dockerfile`](../sandbox/opencode.Dockerfile) are the ones AIgis uses for Codex CLI and OpenCode. The `mini` agent needs no image of its own: AIgis copies its script into the box.

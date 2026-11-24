@@ -1,7 +1,7 @@
 """Persistencia de corridas y resultados.
 
 `Store` es la interfaz que usa el orquestador. `MemoryStore` sirve para F0 y F1;
-P3 agrega `PostgresStore` con las mismas firmas. El orquestador no conoce SQL.
+Guarda corridas, eventos y filtraciones en memoria: dura lo que dura el proceso.
 """
 
 from __future__ import annotations

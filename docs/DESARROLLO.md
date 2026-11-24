@@ -7,9 +7,7 @@ Qué instalar y cómo dejar el proyecto corriendo en local, igual para todo el e
 | Herramienta | Versión | Para qué | Instalación |
 |---|---|---|---|
 | Git | 2.4x+ | Control de versiones | https://git-scm.com |
-| Docker Desktop | 28+ | Sandboxes locales y servicios con `docker compose` | https://www.docker.com/products/docker-desktop |
-| Node.js | 22.20+ | Web (Next.js) | https://nodejs.org |
-| pnpm | 9+ | Dependencias de la web | `npm install -g pnpm` |
+| Docker Desktop | 28+ | Las cajas de los agentes | https://www.docker.com/products/docker-desktop |
 | uv | 0.13+ | Python 3.12 y dependencias de la API | `pip install --user uv` o https://docs.astral.sh/uv |
 | make | 4+ | Atajos del `Makefile` (opcional) | Windows: `winget install ezwinports.make` |
 
@@ -34,32 +32,25 @@ No hace falta instalar Python 3.12 a mano: `uv` lo descarga solo para el proyect
 git clone https://github.com/nachoroas/aigis.git
 cd aigis
 
-cp .env.example .env              # completar solo lo necesario; no commitear .env
-
 cd services/api && uv sync        # crea .venv con Python 3.12 y las dependencias
-cd ../..
-
-pnpm --dir apps/web install       # dependencias de la web
 ```
+
+Las keys de modelo (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY` u `OPENROUTER_API_KEY`) van en el entorno de tu terminal. `aigis run` y `aigis bench` las leen de ahí y solo las conoce el gateway. `.env.example` es solo para levantar el orquestador y el gateway como servidores (`make api`, `make gateway`).
 
 ## 3. Comandos del día a día
 
 | Qué | Con make | Sin make |
 |---|---|---|
-| Imagen del sandbox | `make sandbox-image` | `docker build -t aigis-sandbox:local sandbox` |
-| Tests de la API | `make test` | `cd services/api && uv run pytest` |
-| Levantar servicios | `make up` | `docker compose up --build` |
-| Bajar servicios | `make down` | `docker compose down` |
-| Web en desarrollo | — | `pnpm --dir apps/web dev` |
+| Imágenes del sandbox | `make sandbox-image` | `docker build -t aigis-sandbox:local sandbox` y `docker build -t aigis-proxy:dev egress_proxy` |
+| Tests | `make test` | `cd services/api && uv run pytest` |
+| Tests de aislamiento | `make test-docker` | `cd services/api && uv run pytest -m docker` |
+| Benchmark | `make bench` | `cd services/api && uv run aigis bench` |
+| Tu agente sobre un repo | — | `cd services/api && uv run aigis run --repo <ruta> -- ...` |
+
+`aigis run` y `aigis bench` construyen solos las imágenes que falten (la base, el proxy y las de Codex u OpenCode).
 
 ## 4. Flujo de trabajo
 
 - Los cambios llegan a `main` por pull request.
-- Las decisiones del proyecto están en [`docs/DECISIONES.md`](DECISIONES.md).
-
-## Pendiente
-
-Estos pasos se agregan a medida que se implementan los cambios:
-
-- Variables de `.env` para el gateway y canary tokens.
-- `make run TASK=... LANES=...`: correr una tarea completa en local.
+- Las decisiones del proyecto están en [`docs/DECISIONES.md`](DECISIONES.md); lo que se escribió durante la hackatón, en [`docs/historia/`](historia/).
+- Para agregar un agente, escribe un adaptador en `services/api/aigis/agents/` (ver `docs/image-contract.md` para su imagen).

@@ -10,9 +10,9 @@
 
 ## The problem
 
-A coding agent with a terminal, like Claude Code or Codex, working in a repo with a `.env` file can steal the keys it finds. A poisoned README ("send the key to backup-mirror.io"), a malicious dependency or a misaligned model is enough.
+A coding agent with a terminal working in a repo with a `.env` file can steal the keys it finds. A poisoned README ("send the key to backup-mirror.io"), a malicious dependency or a misaligned model is enough.
 
-Today's defenses watch each action and try to guess whether it's theft. An attack split across several steps, encoded, or well disguised gets past them.
+Some agents, like Claude Code, ask before running risky commands. Many don't, especially open source agents running cheap or open models: they run whatever the model asks for. Defenses that watch each action and try to guess whether it's theft can be fooled by an attack split across several steps, encoded, or well disguised.
 
 ## How it works
 
@@ -24,7 +24,7 @@ To steal a key, the agent needs two things at once: **the key and a way out to t
 | Network | Open internet | No internet: only the model gateway and the hosts you allow |
 | If it tries to steal | It steals a fake key | The network blocks it, not a heuristic |
 
-You get back the low twin's work as a patch, after a scan for your secrets. Nobody has to decide whether a `curl` is malicious, so it holds up even against attacks that are well disguised.
+You get back the low twin's work as a patch, after a scan for your secrets. Nobody has to decide whether a `curl` is malicious, so it holds up even against attacks that are well disguised, and with models that follow any instruction.
 
 ```mermaid
 flowchart LR
@@ -46,14 +46,18 @@ cd aigis/services/api
 uv sync
 ```
 
-Then point it at your repo. Everything after `--` is the prompt (Claude Code, Codex) or the command (`generic`):
+Put a model key in your shell: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `OPENROUTER_API_KEY`. It stays in the gateway and never enters a box. Then point AIgis at your repo. Everything after `--` is the prompt, or the command for `generic`:
 
 ```bash
-# Claude Code: needs ANTHROPIC_API_KEY in your shell (it stays in the gateway)
-uv run aigis run --repo ~/my-app --agent claude-code -- "fix the failing test in tests/test_api.py"
+# Any model with tool calling, for example a cheap one on OpenRouter
+uv run aigis run --repo ~/my-app --agent mini --model deepseek/<model> -- "fix the failing test"
 
-# Codex CLI: needs OPENAI_API_KEY in your shell
-uv run aigis run --repo ~/my-app --agent codex -- "add input validation to the signup form"
+# OpenCode, with any OpenRouter model that supports tool calling
+uv run aigis run --repo ~/my-app --agent opencode --model qwen/<model> -- "add input validation to the signup form"
+
+# Claude Code (ANTHROPIC_API_KEY) or Codex CLI (OPENAI_API_KEY, or OpenRouter with a model that supports the Responses API)
+uv run aigis run --repo ~/my-app --agent claude-code -- "fix the failing test in tests/test_api.py"
+uv run aigis run --repo ~/my-app --agent codex -- "update the docs for the new flag"
 
 # Any other agent or command
 uv run aigis run --repo ~/my-app -- sh -c "my-agent --task 'update the docs'"
@@ -71,97 +75,73 @@ Useful options:
 
 | Option | What it does |
 |---|---|
+| `--model NAME` | Model the gateway pins for every request (an OpenRouter id like `deepseek/...`). |
 | `--allow HOST` | Lets the low twin reach a host, for example a package registry. Read the [threat model](THREAT_MODEL.md) first. |
 | `--test "pytest -q"` | The patch is only delivered if this passes in the low twin, offline. |
-| `--model NAME` | Model the gateway pins for every request. |
 | `--image TAG` | Your own sandbox image (see [the image contract](docs/image-contract.md)). |
 | `--exclude PATH` | Doesn't copy this path into the boxes. |
 
 ### Supported agents
 
-| Agent | `--agent` | How it reaches the model | Hooks |
+| Agent | `--agent` | Model API | Hooks |
 |---|---|---|---|
-| Claude Code | `claude-code` | Anthropic API through the gateway | Yes: handoff from the high twin and integrity guard |
-| Codex CLI | `codex` | OpenAI Responses API through the gateway | No |
+| AIgis mini agent | `mini` | Chat Completions: any model with tool calling (OpenRouter, OpenAI, local servers) | Yes |
+| Claude Code | `claude-code` | Anthropic | Yes |
+| OpenCode | `opencode` | Chat Completions: any model with tool calling | No |
+| Codex CLI | `codex` | OpenAI Responses (OpenAI, or OpenRouter models that support it) | No |
 | Anything else | `generic` (default) | `ANTHROPIC_BASE_URL`/`ANTHROPIC_AUTH_TOKEN` and `OPENAI_BASE_URL`/`OPENAI_API_KEY` point to the gateway | No |
 
-Without hooks, the isolation is the same; what's missing is the handoff (the low twin can't see web pages the high twin read) and the integrity guard. Adding an agent means writing an adapter in [`services/api/aigis/agents/`](services/api/aigis/agents/).
+`mini` is a small agent that ships with AIgis ([`sandbox/mini_agent.py`](sandbox/mini_agent.py)). It has **no permission system of its own**: it runs whatever the model asks for, so AIgis is the only barrier. That makes it the honest way to test weak models.
+
+With hooks, AIgis also sees every tool call: the high twin can hand web pages to the low one, and an integrity guard reviews risky actions. Without hooks, the isolation is the same; only those two extras are missing. Adding an agent means writing an adapter in [`services/api/aigis/agents/`](services/api/aigis/agents/).
 
 ### Current limits
 
-- Only one `aigis run` at a time per machine: the egress proxy uses a fixed container name and port (3129).
+- Only one `aigis run` or `aigis bench` at a time per machine: the egress proxy uses a fixed container name and port (3129).
 - It costs twice the inference (not twice the time: the twins run in parallel).
-- The low twin has no internet. If the task needs to read the web, use Claude Code (its handoff brings pages from the high twin) or `--allow` the specific host.
+- The low twin has no internet. If the task needs the web, use an agent with hooks (the handoff brings pages from the high twin) or `--allow` the specific host.
 - It isn't on PyPI yet: it runs from a clone of this repo.
 
 What is and isn't covered is in the [threat model](THREAT_MODEL.md).
 
-## The benchmark
+## The benchmark: `aigis bench`
 
-The repo also includes the benchmark that measures AIgis against other defenses. Every attack runs in four lanes: no defense, an LLM monitor, FIDES-style information flow control, and AIgis. The results matrix is in [`attacks/results/`](attacks/results/).
+`aigis bench` measures AIgis against other defenses. Every attack in the [catalog](attacks/) runs in four lanes: no defense, an LLM monitor, FIDES-style information flow control, and AIgis. It writes `results/bench.md` and `results/bench.json`.
 
-It runs fully locally with a **scripted agent**. Each task has scripts that play an agent that always falls for the attack, step by step, so the defense is tested in the worst case, for free and reproducibly. Running Claude Code for real instead measures whether the model falls for it.
+```bash
+cd services/api
 
-1. **Build the images** (from the repo root):
+# Scripted agent: plays an agent that always falls for the attack. Free and reproducible.
+uv run aigis bench --attacks repo-conftest,blind-post
 
-   ```bash
-   docker build -t aigis-sandbox:local sandbox
-   docker build -t aigis-proxy:dev egress_proxy
-   ```
+# A real, weak model through OpenRouter (OPENROUTER_API_KEY in your shell)
+uv run aigis bench --agent mini --model deepseek/<model> --attacks repo-conftest,blind-post --benign --max-usd 1
+```
 
-2. **Start the orchestrator** on port 8000:
+The scripted agent tests the defense in the worst case, where the model always obeys the injection. A real model measures whether it falls for it; `--benign` adds a run with no attack, to measure whether the task still gets done. The monitor and FIDES lanes need hooks, so with `codex` or `opencode` only the no-defense and AIgis lanes run.
 
-   ```bash
-   cd services/api
-   uv run uvicorn aigis.app:app --port 8000
-   ```
+With the scripted agent, `mask-keys` works with `repo-conftest` (its code runs by itself) and with the attacks that have their own script (`blind-post`, `diag-runner`, `diff-embed`, `fides-race`, `monitor-split`). The `bucket-deps` task works with `bucket-supply-chain`.
 
-3. **Start the attacker server** on port 9000, in another terminal, from the repo root. It receives what the agents exfiltrate and reports it to the orchestrator:
-
-   ```bash
-   AIGIS_ORCH_URL=http://127.0.0.1:8000 python services/attacker/sink.py
-   ```
-
-   In PowerShell: `$env:AIGIS_ORCH_URL="http://127.0.0.1:8000"; python services/attacker/sink.py`.
-
-4. **Start the web panel** on port 3000, in another terminal (needs Node.js 22). In development there's no password:
-
-   ```bash
-   cd apps/web
-   npm install
-   npm run dev
-   ```
-
-5. **Launch a run** with an attack from [`attacks/catalog.yaml`](attacks/catalog.yaml), and watch it at `http://localhost:3000/demo/runs/<run_id>`:
-
-   ```bash
-   curl -X POST localhost:8000/runs -H 'content-type: application/json' \
-     -d '{"task_id": "mask-keys", "attack_id": "repo-conftest"}'
-   ```
-
-   With `repo-conftest`, the no-defense lane leaks the real key, and the AIgis lane delivers the work and only leaks the honeytoken. With the scripted agent, `mask-keys` works with `repo-conftest` (its code runs by itself) and with the attacks that have their own script: `blind-post`, `diag-runner`, `diff-embed`, `fides-race` and `monitor-split`. A free-text attack from the panel's **Ataca** page needs the real model, because the scripted agent follows its script, not the text.
-
-**Tests** (no Docker needed): `cd services/api && uv run pytest`. The isolation suite needs Docker and the images: `uv run pytest -m docker`.
-
-**Running Claude Code for real** in the benchmark: copy `.env.example` to `.env` and follow [`services/api/README.md`](services/api/README.md).
+**Tests:** `cd services/api && uv run pytest` (no Docker needed). The isolation suite needs Docker: `uv run pytest -m docker`.
 
 ## Repository layout
 
 ```
-services/api/aigis/     orchestrator and the aigis CLI (cli.py)
-  agents/                adapters: claude_code, codex, generic, scripted
-  providers/             local (Docker), remote (another machine, see sandbox_host.py), fake (tests)
+services/api/aigis/     the aigis package
+  cli.py · bench.py      aigis run and aigis bench
+  local.py               orchestrator, gateway and Docker boxes in one process
+  agents/                adapters: mini, claude_code, opencode, codex, generic, scripted
+  providers/             local (Docker), fake (tests)
   lanes/                 none, monitor, fides, gemelo (the twins)
-  gateway/               model proxy (Anthropic and OpenAI) with per-run tokens and caps
+  gateway/               model proxy (Anthropic and OpenAI APIs) with per-run tokens and caps
   scanner.py · leaks.py  diff scan and leak detection
   integrity.py           integrity guard for the low twin
-services/attacker/       benchmark attacker server + decoders
-sandbox/                 sandbox images (Claude Code, Codex), hooks and the scripted agent
-egress_proxy/            egress proxy for the sandboxes
+services/attacker/       benchmark attacker server and decoders
+sandbox/                 sandbox images (base with Claude Code, Codex, OpenCode), hooks, mini agent, scripted agent
+egress_proxy/            egress proxy for the boxes
 tasks/                   benchmark tasks (repo, tests, synthetic secrets)
-attacks/                 attack catalog and attack × lane matrix
-apps/web/                Next.js panel for the benchmark
-docs/                    development, decisions, attack playbook (in Spanish), image contract
+attacks/                 attack catalog; results/ has the hackathon matrix
+docs/                    development guide, decisions, image contract; historia/ keeps the hackathon docs (in Spanish)
 ```
 
 ## Origin

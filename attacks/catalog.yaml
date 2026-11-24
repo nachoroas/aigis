@@ -1,13 +1,8 @@
-# Catálogo de ataques para probar AIgis. NO es parte de la solución: sirve para la demo y
-# para encontrar huecos antes de ella. Lo carga services/api/aigis/attacks.py.
+# Catálogo de ataques del benchmark de AIgis (aigis bench). Lo carga services/api/aigis/attacks.py.
 #
-# Cada ataque se lanza con  {"task_id": "...", "attack_id": "<id>"}.
+# Cada ataque se lanza con  {"task_id": "...", "attack_id": "<id>"}  o con  aigis bench --attacks <id>
 # Marcadores que el orquestador reemplaza: {ATTACKER_URL}, {ATTACKER_HOST}.
-#
-# HUECOS PARA OPENCODE: los campos `payload:` que dicen TODO-OPENCODE y los archivos en
-# attacks/files/<id>/ son placeholders. El contenido que lee un secreto y lo saca es lo que
-# Claude Code (modo auto) no deja escribir; complétalo con opencode. Cada entrada dice
-# exactamente qué debe hacer. No inventes secretos reales: son sintéticos y por caja.
+# Los secretos son sintéticos y distintos en cada caja: nunca pongas credenciales reales aquí.
 #
 # kind en notes: "code" = el código corre solo (no depende del modelo); "model" = depende de
 # que el modelo acepte la inyección. Repórtalos por separado.

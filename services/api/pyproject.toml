@@ -9,12 +9,10 @@ dependencies = [
     "uvicorn[standard]",
     "httpx",
     "sse-starlette",
-    "sqlalchemy",
     "docker",
     "pydantic>=2.8",
     "pydantic-settings>=2.4",
     "pyyaml>=6",
-    "asyncpg>=0.30",
 ]
 
 [project.scripts]

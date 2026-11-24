@@ -9,7 +9,8 @@ __pycache__/
 secrets/
 .env.*
 !.env.example
-cassettes/*.json
+# Salida de aigis bench
+results/
 
 # Hitos del servidor atacante en local
 data/
