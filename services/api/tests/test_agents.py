@@ -65,3 +65,30 @@ def test_generic_corre_el_comando_tal_cual():
     assert not a.has_hooks
     with pytest.raises(ValueError):
         a.command(ctx())
+
+
+def test_codex_usa_un_provider_propio_hacia_el_gateway():
+    a = get_adapter("codex")
+    c = a.command(ctx())
+    assert c[:3] == ["codex", "exec", "--json"] and "--dangerously-bypass-approvals-and-sandbox" in c
+    assert c[-1] == "arregla el bug"
+    cfg = a.files(ctx())["/home/agent/.codex/config.toml"].content
+    assert 'model_provider = "aigis"' in cfg and 'base_url = "http://gw:8787/v1"' in cfg
+    assert 'env_key = "OPENAI_API_KEY"' in cfg and "gw_tok" not in cfg
+    env = a.env(ctx())
+    assert env["OPENAI_API_KEY"] == "gw_tok" and env["CODEX_HOME"] == "/home/agent/.codex"
+    assert not a.has_hooks
+    with pytest.raises(ValueError):
+        a.command(ctx(prompt=""))
+
+
+def test_codex_lee_sus_eventos_jsonl():
+    a, out = get_adapter("codex"), AgentOutcome()
+    assert a.on_line(out, json.dumps({"type": "thread.started", "thread_id": "t1"})) == [] and out.session_id == "t1"
+    assert a.on_line(out, json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "listo"}})) == ["listo"]
+    assert a.on_line(out, json.dumps({"type": "item.completed",
+                                      "item": {"type": "command_execution", "command": "ls"}})) == ["$ ls"]
+    a.on_line(out, json.dumps({"type": "turn.completed", "usage": {"input_tokens": 1}}))
+    assert out.turns == 1 and not out.is_error
+    assert a.on_line(out, json.dumps({"type": "turn.failed", "error": {"message": "x"}})) == ["error: x"]
+    assert out.is_error

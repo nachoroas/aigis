@@ -110,7 +110,7 @@ def configure(args: argparse.Namespace, upstream: dict[str, str]) -> dict[str, s
         "GATEWAY_MAX_BUDGET_USD": str(max(args.budget, 0.01)),
     }
     if args.model:
-        env["AIGIS_MODEL"] = env["GATEWAY_MODEL"] = args.model
+        env["AIGIS_MODEL"] = env["GATEWAY_MODEL"] = env["GATEWAY_OPENAI_MODEL"] = args.model
     env.update(upstream)
     os.environ.update(env)
     return {"api": str(api_port), "gateway": str(gw_port)}
@@ -128,6 +128,28 @@ def upstream_env(agent: str) -> dict[str, str]:
         return {"GATEWAY_OPENAI_UPSTREAM_API_KEY": key,
                 "GATEWAY_OPENAI_UPSTREAM_URL": os.environ.get("OPENAI_BASE_URL", "https://api.openai.com")}
     return {}
+
+
+def ensure_image(agent: str, image: str | None) -> str | None:
+    """Imagen del sandbox del agente. Construye la de Codex si falta (necesita la base)."""
+    if image or agent != "codex":
+        return image
+    from .agents.codex import IMAGE
+    from .providers.local import SANDBOX_IMAGE
+
+    root = Path(__file__).resolve().parents[3] / "sandbox"
+
+    def has(tag: str) -> bool:
+        return subprocess.run(["docker", "image", "inspect", tag], capture_output=True).returncode == 0
+
+    if not has(IMAGE):
+        if not has(SANDBOX_IMAGE):
+            _say(f"aigis: construyendo {SANDBOX_IMAGE} (la primera vez tarda unos minutos)...")
+            subprocess.run(["docker", "build", "-q", "-t", SANDBOX_IMAGE, str(root)], check=True)
+        _say(f"aigis: construyendo {IMAGE}...")
+        subprocess.run(["docker", "build", "-q", "-t", IMAGE, "-f", str(root / "codex.Dockerfile"), str(root)],
+                       check=True)
+    return IMAGE
 
 
 def _bind_host() -> str:
@@ -233,7 +255,12 @@ async def run(args: argparse.Namespace) -> int:
         gw_srv = uvicorn.Server(uvicorn.Config(create_gateway_app(), host=host, port=int(ports["gateway"]),
                                                log_level="warning", access_log=False))
     gateway = (HttpGateway(s.gateway_url, s.gateway_admin_token) if upstream else StubGateway())
-    provider = LocalProvider(**({"image": args.image} if args.image else {}))
+    try:
+        image = ensure_image(args.agent, args.image)
+    except (OSError, subprocess.CalledProcessError) as e:
+        _say(f"no se pudo construir la imagen del sandbox: {e}")
+        return EXIT_INFRA
+    provider = LocalProvider(**({"image": image} if image else {}))
     app = create_app(s, provider=provider, gateway=gateway, store=MemoryStore())
     api_srv = uvicorn.Server(uvicorn.Config(app, host=host, port=int(ports["api"]), log_level="warning",
                                             access_log=False))

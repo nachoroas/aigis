@@ -21,6 +21,14 @@ class GatewaySettings(BaseSettings):
     upstream_url: SecretStr = SecretStr("https://api.anthropic.com")
     upstream_api_key: SecretStr = SecretStr("")
 
+    # Upstream compatible con OpenAI (/v1/responses, /v1/chat/completions): OpenAI, un proxy
+    # o un servidor local (Ollama, vLLM). La key va como Bearer. Vacía = rutas deshabilitadas.
+    openai_upstream_url: SecretStr = SecretStr("https://api.openai.com")
+    openai_upstream_api_key: SecretStr = SecretStr("")
+    # Modelo que se fija en todo pedido OpenAI. Vacío = se respeta el pedido; el costo de un
+    # modelo sin precio en la tabla se estima con el más caro (pricing.FALLBACK).
+    openai_model: str = ""
+
     # Token de administración que usa el orquestador. Vacío = rutas /admin deshabilitadas.
     admin_token: SecretStr = SecretStr("")
 
@@ -54,6 +62,10 @@ class GatewaySettings(BaseSettings):
     @property
     def upstream_base(self) -> str:
         return self.upstream_url.get_secret_value().rstrip("/")
+
+    @property
+    def openai_base(self) -> str:
+        return self.openai_upstream_url.get_secret_value().rstrip("/").removesuffix("/v1")
 
 
 @lru_cache
