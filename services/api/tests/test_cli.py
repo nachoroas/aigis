@@ -96,8 +96,25 @@ def test_parser():
     assert a.allow == ["pypi.org"] and a.agent == "codex" and a.args == ["--", "haz", "algo"]
 
 
+@pytest.fixture
+def entorno_limpio():
+    """aigis run configura el orquestador por variables de entorno del proceso: se restauran
+    al terminar para no cambiarles los puertos a los tests que vienen después."""
+    import os
+
+    from aigis.config import get_settings
+    from aigis.gateway.config import get_gateway_settings
+
+    antes = dict(os.environ)
+    yield
+    os.environ.clear()
+    os.environ.update(antes)
+    get_settings.cache_clear()
+    get_gateway_settings.cache_clear()
+
+
 @pytest.mark.docker
-def test_aigis_run_en_docker(tmp_path):
+def test_aigis_run_en_docker(tmp_path, entorno_limpio):
     """El bajo no puede sacar la llave por la red, el patch trae solo la edición y
     un secreto copiado al diff hace que no se entregue."""
     from aigis.cli import main
