@@ -92,3 +92,20 @@ def test_codex_lee_sus_eventos_jsonl():
     assert out.turns == 1 and not out.is_error
     assert a.on_line(out, json.dumps({"type": "turn.failed", "error": {"message": "x"}})) == ["error: x"]
     assert out.is_error
+
+
+def test_opencode_provider_propio_y_eventos():
+    a = get_adapter("opencode")
+    c = a.command(ctx(settings=Settings(model="deepseek/x")))
+    assert c[:5] == ["opencode", "run", "--format", "json", "--auto"] and c[-2:] == ["aigis/deepseek/x", "arregla el bug"]
+    cfg = json.loads(a.files(ctx(settings=Settings(model="deepseek/x")))["/home/agent/.config/opencode/opencode.json"].content)
+    prov = cfg["provider"]["aigis"]
+    assert prov["options"]["baseURL"] == "http://gw:8787/v1" and "deepseek/x" in prov["models"]
+    assert prov["options"]["apiKey"] == "{env:OPENAI_API_KEY}" and not a.has_hooks
+    out = AgentOutcome()
+    assert a.on_line(out, json.dumps({"type": "text", "sessionID": "s1", "part": {"text": "hola"}})) == ["hola"]
+    assert out.session_id == "s1"
+    tool = {"type": "tool_use", "part": {"tool": "bash", "state": {"status": "completed", "input": {"command": "ls"}}}}
+    assert a.on_line(out, json.dumps(tool)) == ["bash: ls"]
+    a.on_line(out, json.dumps({"type": "step_finish", "part": {}}))
+    assert out.turns == 1
