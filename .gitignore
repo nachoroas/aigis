@@ -10,3 +10,6 @@ secrets/
 .env.*
 !.env.example
 cassettes/*.json
+
+# Hitos del servidor atacante en local
+data/
