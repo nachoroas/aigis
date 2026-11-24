@@ -60,6 +60,9 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--budget", type=float, default=2.0, help="tope en USD de modelo para la corrida")
     r.add_argument("-q", "--quiet", action="store_true", help="no muestra el texto del agente")
     r.add_argument("args", nargs=argparse.REMAINDER, help="-- y el comando o el prompt")
+    from .bench import add_parser
+
+    add_parser(sub)
     return p
 
 
@@ -250,12 +253,16 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.WARNING)
     for name in ("httpx", "aigis", "aigis.gateway", "uvicorn"):
         logging.getLogger(name).setLevel(logging.WARNING)
-    if args.cmd == "run":
-        try:
+    try:
+        if args.cmd == "run":
             return asyncio.run(run(args))
-        except KeyboardInterrupt:
-            _say("aigis: cancelado")
-            return 130
+        if args.cmd == "bench":
+            from .bench import run_bench
+
+            return asyncio.run(run_bench(args))
+    except KeyboardInterrupt:
+        _say("aigis: cancelado")
+        return 130
     return EXIT_INFRA
 
 
