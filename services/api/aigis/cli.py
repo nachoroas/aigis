@@ -25,7 +25,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-from .local import LocalStack, StackOptions, upstream_label
+from .local import LocalStack, StackOptions, needs_model, upstream_label
 from .local import say as _say
 
 EXIT_OK, EXIT_REJECTED, EXIT_AGENT, EXIT_INFRA = 0, 2, 3, 4
@@ -154,6 +154,9 @@ async def run(args: argparse.Namespace) -> int:
     opts = StackOptions(agent=ADAPTER.get(args.agent, args.agent), lanes=["gemelo"], model=args.model,
                         timeout_s=args.timeout, budget_usd=args.budget, image=args.image)
     stack = LocalStack(opts)
+    if not args.model and needs_model(opts.agent, stack.upstream):
+        _say(f"aigis: --agent {args.agent} necesita --model (por ejemplo un id de OpenRouter como deepseek/...)")
+        return EXIT_INFRA
     _say(f"aigis: {len(task.snapshot or [])} archivos de {repo.name}, {len(real)} secretos "
          f"({', '.join(sorted(real)) or 'ninguno'}), agente {args.agent}, modelo por {upstream_label(stack.upstream)}")
     try:

@@ -66,6 +66,33 @@ def upstream_env() -> dict[str, str]:
     return env
 
 
+def openrouter_prices(models: list[str]) -> str:
+    """Precios reales (USD por MTok) de estos modelos, del catálogo público de OpenRouter, como
+    GATEWAY_PRICES_JSON. Sin ellos se cobrarían como el modelo más caro conocido y el tope por
+    corrida cortaría al agente a las pocas llamadas. Si el catálogo no responde, devuelve ""."""
+    import json
+
+    import httpx
+
+    try:
+        data = httpx.get(f"{OPENROUTER_BASE}/v1/models", timeout=15).json()["data"]
+    except (httpx.HTTPError, ValueError, KeyError):
+        return ""
+    out = {}
+    for m in data:
+        if m.get("id") not in models:
+            continue
+        p = m.get("pricing") or {}
+        try:
+            inp, outp = float(p.get("prompt", 0)) * 1e6, float(p.get("completion", 0)) * 1e6
+            read = float(p.get("input_cache_read") or p.get("prompt", 0)) * 1e6
+            write = float(p.get("input_cache_write") or p.get("prompt", 0)) * 1e6
+        except (TypeError, ValueError):
+            continue
+        out[m["id"]] = [inp, outp, write, read]
+    return json.dumps(out) if out else ""
+
+
 def upstream_label(env: dict[str, str]) -> str:
     parts = []
     if "GATEWAY_UPSTREAM_API_KEY" in env:
@@ -94,6 +121,13 @@ def ensure_image(agent: str, image: str | None) -> str | None:
         subprocess.run(["docker", "build", "-q", "-t", tag, "-f", str(SANDBOX_DIR / dockerfile), str(SANDBOX_DIR)],
                        check=True)
     return tag
+
+
+def needs_model(agent: str, upstream: dict[str, str]) -> bool:
+    """mini y opencode no traen modelo propio; Codex sí, pero su modelo no existe en OpenRouter."""
+    if agent in ("mini", "opencode"):
+        return True
+    return agent == "codex" and upstream.get("GATEWAY_OPENAI_UPSTREAM_URL") == OPENROUTER_BASE
 
 
 @dataclass
@@ -155,6 +189,13 @@ class LocalStack:
                 env["AIGIS_MONITOR_MODEL"] = o.monitor_model or o.model
         elif o.monitor_model:
             env["AIGIS_MONITOR_MODEL"] = o.monitor_model
+        if self.upstream.get("GATEWAY_OPENAI_UPSTREAM_URL") == OPENROUTER_BASE:
+            wanted = [m for m in (o.model, o.monitor_model) if m]
+            prices = openrouter_prices(wanted) if wanted else ""
+            if prices:
+                env["GATEWAY_PRICES_JSON"] = prices
+            elif wanted:
+                say("aigis: no se pudo leer el precio del modelo en OpenRouter; se cobra como el más caro conocido")
         if o.attacker_url_sandbox:
             env["AIGIS_ATTACKER_URL_SANDBOX"] = o.attacker_url_sandbox
         if o.webhook_secret:

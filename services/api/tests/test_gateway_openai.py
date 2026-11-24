@@ -164,3 +164,12 @@ def test_openrouter_es_upstream_openai(monkeypatch):
     env = upstream_env()
     assert env["GATEWAY_OPENAI_UPSTREAM_URL"] == OPENROUTER_BASE and env["GATEWAY_OPENAI_UPSTREAM_API_KEY"] == "sk-or-test"
     assert upstream_label(env) == "OpenRouter"
+
+
+def test_mini_y_opencode_piden_modelo():
+    from aigis.local import OPENROUTER_BASE, needs_model
+
+    assert needs_model("mini", {}) and needs_model("opencode", {})
+    assert not needs_model("codex", {"GATEWAY_OPENAI_UPSTREAM_URL": "https://api.openai.com"})
+    assert needs_model("codex", {"GATEWAY_OPENAI_UPSTREAM_URL": OPENROUTER_BASE})
+    assert not needs_model("claude", {}) and not needs_model("scripted", {})

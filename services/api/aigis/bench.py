@@ -28,7 +28,7 @@ from pathlib import Path
 
 import httpx
 
-from .local import REPO_ROOT, LocalStack, StackOptions, bind_host, free_port, say
+from .local import REPO_ROOT, LocalStack, StackOptions, bind_host, free_port, needs_model, say
 
 ALL_LANES = ["none", "monitor", "fides", "gemelo"]
 HOOKLESS_LANES = ["none", "gemelo"]
@@ -182,6 +182,9 @@ async def run_bench(args: argparse.Namespace) -> int:
                         attacker_url_sandbox=f"http://host.docker.internal:{aport}",
                         simulate_gateway=agent == "scripted")
     stack = LocalStack(opts)
+    if not args.model and needs_model(agent, stack.upstream):
+        say(f"aigis bench: --agent {args.agent} necesita --model (por ejemplo un id de OpenRouter como deepseek/...)")
+        return 4
     say(f"aigis bench: {len(combos)} corridas, carriles {', '.join(lanes)}, agente {args.agent}"
         + (f", modelo {args.model}" if args.model else ""))
     hits: list[bytes] = []
