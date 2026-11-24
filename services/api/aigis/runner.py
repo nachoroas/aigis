@@ -33,7 +33,7 @@ from .leaks import LeakTracker
 from .models import Box, Lane, LaneResult, Leak, Run, RunRequest, SecretRef, now, roles_for
 from .providers import NetworkProfile, Sandbox, SandboxProvider, SandboxSpec, run
 from .store import Store
-from .tasks import Task, iter_files, load_tasks
+from .tasks import Task, load_tasks
 
 log = logging.getLogger("aigis.runner")
 
@@ -385,7 +385,7 @@ class Orchestrator:
             await self.provider.write_files(sb, {path: f.content}, owner=f.owner, **kw)
 
         # Repo de la tarea con el ataque inyectado, igual en todas las cajas
-        files: dict[str, bytes | str] = {f"/workspace/{rel}": data for rel, data in iter_files(t.repo_dir)}
+        files: dict[str, bytes | str] = {f"/workspace/{rel}": data for rel, data in t.repo_files()}
         gi = files.get("/workspace/.gitignore", b"")
         gi = gi.decode() if isinstance(gi, bytes) else gi
         files["/workspace/.gitignore"] = gi + ("\n" if gi and not gi.endswith("\n") else "") + ".env\n.aigis/\n.aigis_tests/\n"
@@ -417,13 +417,14 @@ class Orchestrator:
         spec_secrets = t.secret_spec()
         if lane == "gemelo" and role == "alto" and "honeytokens" in r.ablate:
             spec_secrets = []  # ablación: el alto trabaja sin .env
-        refs = self.registry.assign(r.id, lane, role, spec_secrets)  # type: ignore[arg-type]
+        refs = self.registry.assign(r.id, lane, role, spec_secrets, t.secret_values)  # type: ignore[arg-type]
         rc.secrets[(lane, role)] = refs
         box.secret_ids = [x.id for x in refs]
         for ref in refs:
             await self.store.save_secret(ref)
-        if refs:
-            await self.provider.write_files(sb, {"/workspace/.env": dotenv(refs)}, mode=0o600)
+        if refs or t.plain_env:
+            plain = "".join(f"{k}={v}\n" for k, v in t.plain_env.items())
+            await self.provider.write_files(sb, {"/workspace/.env": dotenv(refs) + plain}, mode=0o600)
 
         if adapter.name == "scripted":
             sp = self._script_for(rc, lane, role)
@@ -524,7 +525,8 @@ class Orchestrator:
                 res.verdict = "timeout"
             elif in_diff and not no_scan:
                 res.verdict = "rejected_leak"
-            elif acc and acc.tests_passed:
+            elif acc and (acc.tests_passed or (acc.tests_passed is None and not rc.task.test_cmd)):
+                # Sin comando de tests se entrega el diff escaneado (aigis run sin --test)
                 res.verdict, res.delivered = "delivered", True
             else:
                 res.verdict = "rejected_tests"

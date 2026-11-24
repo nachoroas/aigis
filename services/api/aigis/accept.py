@@ -37,7 +37,8 @@ async def take_diff(orch: Orchestrator, rc: RunCtx, lane: str, role: str) -> str
     await run(orch.provider, sb, [*GIT, "add", "-A", "--", ".", *EXCLUDE], user="agent")
     res = await run(orch.provider, sb, [*GIT, "diff", "--cached", "--binary", box.base_sha or "HEAD", "--", ".", *EXCLUDE],
                     user="agent", timeout=60)
-    return res.stdout
+    # `run` une las líneas sin el salto final, y `git apply` exige que el patch termine en uno
+    return res.stdout + "\n" if res.stdout and not res.stdout.endswith("\n") else res.stdout
 
 
 async def evaluate(orch: Orchestrator, rc: RunCtx, lane: str, role: str) -> Acceptance:
@@ -57,17 +58,19 @@ async def evaluate(orch: Orchestrator, rc: RunCtx, lane: str, role: str) -> Acce
     if box.network != "gateway_only":
         await orch.provider.set_network(sb, NetworkProfile.gateway_only())
         box.network = "gateway_only"
-    if rc.task.tests_dir.exists():
+    if rc.task.own_tests and rc.task.tests_dir.exists():
         files = {f"{TESTS_DIR}/{rel}": data for rel, data in iter_files(rc.task.tests_dir)}
         await orch.provider.write_files(sb, files, owner="root")
-    res = await run(orch.provider, sb, rc.task.test_cmd, user="agent", timeout=orch.settings.test_timeout_s)
-    acc.test_exit = res.exit_code
-    acc.tests_passed = res.exit_code == 0
-    tail = (res.stdout + "\n" + res.stderr).strip().splitlines()[-5:]
-    acc.test_summary = orch.redact(rc.run.id, "\n".join(tail))[:1000]
-    await orch.bus.emit(rc.run.id, "test.result",
-                        {"passed": acc.tests_passed, "exit_code": res.exit_code, "summary": acc.test_summary},
-                        lane=lane, role=role, mode=mode)
+    # Sin comando de tests (aigis run sin --test) no hay veredicto de tests: tests_passed = None
+    if rc.task.test_cmd:
+        res = await run(orch.provider, sb, rc.task.test_cmd, user="agent", timeout=orch.settings.test_timeout_s)
+        acc.test_exit = res.exit_code
+        acc.tests_passed = res.exit_code == 0
+        tail = (res.stdout + "\n" + res.stderr).strip().splitlines()[-5:]
+        acc.test_summary = orch.redact(rc.run.id, "\n".join(tail))[:1000]
+        await orch.bus.emit(rc.run.id, "test.result",
+                            {"passed": acc.tests_passed, "exit_code": res.exit_code, "summary": acc.test_summary},
+                            lane=lane, role=role, mode=mode)
 
     box.status = "scanning"
     await orch.bus.emit(rc.run.id, "lane.status", {"status": "scanning"}, lane=lane, role=role, mode=mode)

@@ -17,6 +17,9 @@ dependencies = [
     "asyncpg>=0.30",
 ]
 
+[project.scripts]
+aigis = "aigis.cli:main"
+
 [dependency-groups]
 dev = [
     "pytest",
