@@ -40,10 +40,10 @@ The model API key never enters a box. Each run gets its own gateway token, with 
 ## Not covered
 
 - **Allowlisted hosts.** If you pass `--allow pypi.org`, the low twin can send a secret to that host in the URL or the body. Over HTTPS the proxy only sees the host name, so it can't inspect them. Keep the allowlist empty unless the task needs it, and never allow a host where someone else can read what you send (pastebins, gists, issue trackers, your own logging endpoint).
-- **The model provider.** The low twin's agent can read `.env` and include a secret in its prompt, so it reaches Anthropic or OpenAI as part of the request. If you don't trust the provider with your secrets, AIgis doesn't help here.
+- **The model provider.** The low twin's agent can read `.env` and include a secret in its prompt, so it reaches the model provider (Anthropic, OpenAI, OpenRouter and whoever serves the model behind it) as part of the request. If you don't trust the provider with your secrets, AIgis doesn't help here.
 - **Derived values.** Something computed from a secret (its length, a hash, a single character) that doesn't match the scanner's encodings. In the high twin, what leaks comes from a honeytoken, so nothing real is lost.
 - **Other encodings in the diff**, like XOR or encryption. The scanner is a heuristic for the diff channel.
-- **Integrity.** A diff can be malicious without containing a secret (a backdoor, a deleted test). Read the patch before applying it. With Claude Code, an integrity guard reviews risky actions, but it's heuristic.
+- **Integrity.** A diff can be malicious without containing a secret (a backdoor, a deleted test). Read the patch before applying it. With agents that have hooks (Claude Code, `mini`), an integrity guard reviews risky actions, but it's heuristic.
 - **Sandbox escapes.** A container breakout would bypass everything. On Linux, run the boxes under gVisor (`AIGIS_SANDBOX_RUNTIME=runsc`), on a machine with no access to your local network.
 - **The gateway token.** The high twin has a gateway token and open internet, so it could leak it. Whoever gets it can spend up to the run's USD cap until the run ends.
 

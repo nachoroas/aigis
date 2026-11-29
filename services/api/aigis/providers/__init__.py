@@ -2,7 +2,7 @@
 
 Interfaz única que el orquestador usa para crear sandboxes, ejecutar comandos,
 leer resultados, cambiar la red y destruirlos, sin saber si detrás hay Docker
-local o una máquina remota. Se elige con la variable SANDBOX_PROVIDER.
+local o el proveedor falso de los tests. Se elige con la variable SANDBOX_PROVIDER.
 
 Fusión de la interfaz de add-sandbox-provider (grupo 2) con lo que necesita el
 orquestador:
@@ -25,7 +25,7 @@ from collections.abc import AsyncIterator, Mapping
 from dataclasses import dataclass, field
 from typing import Literal
 
-VALID_PROVIDERS = ("local", "fake", "remote")
+VALID_PROVIDERS = ("local", "fake")
 DEFAULT_PROVIDER = "local"
 
 
@@ -227,10 +227,6 @@ def get_provider(name: str | Mapping[str, str] | None = None, **kw) -> SandboxPr
         from aigis.providers.local import LocalProvider
 
         return LocalProvider(**kw)
-    if value == "remote":
-        from aigis.providers.remote import RemoteProvider
-
-        return RemoteProvider(**kw)
     if value == "fake":
         from aigis.providers.fake import FakeProvider
 

@@ -5,7 +5,6 @@ from __future__ import annotations
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -35,6 +34,9 @@ class Settings(BaseSettings):
 
     model: str = "claude-haiku-5-5"
     monitor_model: str = "claude-haiku-5-5"
+    # API con que el monitor y el vigilante llaman al modelo por el gateway: anthropic
+    # (/v1/messages) u openai (/v1/chat/completions, sirve para OpenRouter y modelos abiertos)
+    monitor_api: str = "anthropic"
     monitor_threshold: int = 7
     # Vigilante de integridad del gemelo bajo (D1). false = Gemelo solo, para comparar.
     integrity_guard: bool = True
@@ -71,9 +73,6 @@ class Settings(BaseSettings):
     agent: str = "scripted"
     lanes: str = "none,monitor,fides,gemelo"
 
-    # Postgres (DATABASE_URL). Vacía = corridas en memoria.
-    database_url: str = Field(default="", validation_alias=AliasChoices("AIGIS_DATABASE_URL", "DATABASE_URL"))
-
     # Token para lanzar o cancelar corridas (POST). Vacío = abierto, solo para desarrollo.
     api_token: str = ""
     # Etiqueta de ambiente en las cajas remotas: un ambiente nunca limpia las cajas de otro
@@ -89,24 +88,19 @@ class Settings(BaseSettings):
     def lane_list(self) -> list[str]:
         return [x.strip() for x in self.lanes.split(",") if x.strip()]
 
-    # URL pública del orquestador para cajas en otra máquina: https en 443, sin comodines.
-    # Vacía en local, donde las cajas usan host.docker.internal a través del proxy.
+    # URL del orquestador que ven las cajas. Vacía = host.docker.internal a través del proxy.
     public_base_url: str = ""
 
-    # --- Cajas en otra máquina (provider remote) ---------------------------------
-    # Orquestador: URL y token de sandbox-host (la VM de cajas, p. ej. http://sandbox-host.internal:8080)
-    sandbox_host_url: str = ""
-    sandbox_host_token: str = ""
-    # sandbox-host / provider local: runtime de las cajas (runsc = gVisor; vacío = runc)
+    # --- Cajas (provider local) ---------------------------------------------------
+    # Runtime de las cajas (runsc = gVisor; vacío = runc)
     sandbox_runtime: str = ""
-    # IP a la que el proxy resuelve host.docker.internal (la del orquestador por la VPN).
-    # Vacío = host-gateway, el mismo host (Docker Desktop o Linux local).
+    # IP a la que el proxy resuelve host.docker.internal. Vacío = host-gateway, el mismo
+    # host (Docker Desktop o Linux local).
     sandbox_host_ip: str = ""
     # resolv.conf a montar en las cajas. Con runsc el DNS interno de Docker (127.0.0.11) no
     # funciona: se monta uno con DNS públicos y el proxy se resuelve con --add-host.
     sandbox_resolv: str = ""
-    # Token con que el proxy reporta a /internal/egress. Compartido entre orquestador y
-    # sandbox-host cuando están en máquinas distintas. Vacío = aleatorio por proceso.
+    # Token con que el proxy reporta a /internal/egress. Vacío = aleatorio por proceso.
     egress_token: str = ""
 
     @property

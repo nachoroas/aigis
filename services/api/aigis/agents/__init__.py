@@ -88,11 +88,19 @@ def get_adapter(name: str) -> AgentAdapter:
         from .generic import GenericAdapter
 
         return GenericAdapter()
+    if key == "mini":
+        from .mini import MiniAdapter
+
+        return MiniAdapter()
+    if key == "opencode":
+        from .opencode import OpenCodeAdapter
+
+        return OpenCodeAdapter()
     if key == "codex":
         from .codex import CodexAdapter
 
         return CodexAdapter()
-    raise ValueError(f"agente desconocido: {name} (claude-code, codex, generic, scripted)")
+    raise ValueError(f"agente desconocido: {name} (claude-code, codex, opencode, mini, generic, scripted)")
 
 
 def gateway_env(ctx: AgentCtx) -> dict[str, str]:
@@ -108,4 +116,6 @@ def gateway_env(ctx: AgentCtx) -> dict[str, str]:
         "ANTHROPIC_CUSTOM_HEADERS": f"X-Aigis-Lane: {ctx.lane}/{ctx.role}",
         "OPENAI_BASE_URL": f"{base}/v1",
         "OPENAI_API_KEY": ctx.gateway_token,
+        # Para atribuir el gasto por carril en el gateway (lo manda el agente mini)
+        "AIGIS_LANE": f"{ctx.lane}/{ctx.role}",
     }

@@ -157,7 +157,8 @@ def register_openai_routes(app: FastAPI, s: GatewaySettings, store: TokenStore, 
         max_out = min(asked, fit)
         for f in out_field:
             body.pop(f, None)
-        body[out_field[0]] = max_out
+        # Se respeta el campo que mandó el cliente: no todos los upstreams aceptan los dos
+        body[field or out_field[0]] = max_out
         try:
             res = await store.reserve(rec, lane, in_cost + max_out * out_tok, s.max_requests)
         except Denied as d:
@@ -228,7 +229,7 @@ def register_openai_routes(app: FastAPI, s: GatewaySettings, store: TokenStore, 
 
     @app.post("/v1/chat/completions")
     async def chat(req: Request):
-        return await proxy(req, "chat/completions", ("max_completion_tokens", "max_tokens"))
+        return await proxy(req, "chat/completions", ("max_tokens", "max_completion_tokens"))
 
     @app.get("/v1/models")
     async def models(req: Request):

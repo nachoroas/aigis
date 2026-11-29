@@ -3,6 +3,7 @@
     aigis run --env .env -- <comando>                    # agente generic: cualquier comando
     aigis run --agent claude-code --env .env -- "arregla el test que falla"
     aigis run --agent codex --env .env -- "agrega validación al formulario"
+    aigis run --agent mini --model deepseek/... -- "arregla el bug"   # con OPENROUTER_API_KEY
 
 - Gemelo bajo: los secretos reales del `.env`, sin red salvo el gateway del modelo y `--allow`.
 - Gemelo alto: honeytokens con el mismo formato, internet abierta.
@@ -19,30 +20,18 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import os
-import platform
-import secrets
-import socket
 import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
 
+from .local import LocalStack, StackOptions, needs_model, upstream_label
+from .local import say as _say
+
 EXIT_OK, EXIT_REJECTED, EXIT_AGENT, EXIT_INFRA = 0, 2, 3, 4
-AGENTS = ("generic", "claude-code", "codex")
-# Key del upstream que usa cada agente; con generic se usa la que esté
-UPSTREAM_KEYS = {"claude-code": ("ANTHROPIC_API_KEY",), "codex": ("OPENAI_API_KEY",),
-                 "generic": ("ANTHROPIC_API_KEY", "OPENAI_API_KEY")}
-
-
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
-
-
-def _say(msg: str) -> None:
-    print(msg, file=sys.stderr, flush=True)
+AGENTS = ("generic", "claude-code", "codex", "opencode", "mini")
+# Nombre del adaptador (aigis/agents) para cada --agent
+ADAPTER = {"claude-code": "claude"}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -59,9 +48,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="esta variable no es secreta: va igual a los dos gemelos")
     r.add_argument("--allow", action="append", default=[], metavar="HOST",
                    help="dominio al que el gemelo bajo puede salir (repetible)")
-    r.add_argument("--agent", choices=AGENTS, default="generic")
+    r.add_argument("--agent", choices=AGENTS, default="generic",
+                   help="mini: agente propio para cualquier modelo con tool calling (p. ej. vía OpenRouter)")
     r.add_argument("--image", help="imagen del sandbox con tu agente instalado (ver docs/image-contract.md)")
-    r.add_argument("--model", help="modelo que fija el gateway para todo pedido")
+    r.add_argument("--model", help="modelo que fija el gateway para todo pedido (p. ej. deepseek/... en OpenRouter)")
     r.add_argument("--test", help="comando de tests que tiene que pasar en el gemelo bajo, p. ej. 'pytest -q'")
     r.add_argument("--exclude", action="append", default=[], metavar="RUTA", help="no copiar esta ruta a las cajas")
     r.add_argument("--out", default=".aigis", help="carpeta del patch y el reporte, relativa al repo")
@@ -70,6 +60,9 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--budget", type=float, default=2.0, help="tope en USD de modelo para la corrida")
     r.add_argument("-q", "--quiet", action="store_true", help="no muestra el texto del agente")
     r.add_argument("args", nargs=argparse.REMAINDER, help="-- y el comando o el prompt")
+    from .bench import add_parser
+
+    add_parser(sub)
     return p
 
 
@@ -85,78 +78,6 @@ def split_env(env: dict[str, str], force: list[str], plain: list[str]) -> tuple[
         else:
             rest[k] = v
     return secrets_, rest
-
-
-def configure(args: argparse.Namespace, upstream: dict[str, str]) -> dict[str, str]:
-    """Variables de entorno del orquestador y del gateway en proceso. Devuelve los puertos."""
-    api_port, gw_port = _free_port(), _free_port()
-    admin = secrets.token_urlsafe(24)
-    real_gw = bool(upstream)
-    env = {
-        "AIGIS_SANDBOX_PROVIDER": "local",
-        "AIGIS_PORT": str(api_port),
-        "AIGIS_AGENT": {"claude-code": "claude"}.get(args.agent, args.agent),
-        "AIGIS_LANES": "gemelo",
-        "AIGIS_API_TOKEN": secrets.token_urlsafe(24),
-        "AIGIS_AGENT_TIMEOUT_S": str(args.timeout),
-        "AIGIS_RUN_BUDGET_USD": str(args.budget),
-        "AIGIS_LEAK_GRACE_S": "2",
-        "AIGIS_HIGH_GRACE_AFTER_LOW_S": "30",
-        "AIGIS_GATEWAY_STUB": "false" if real_gw else "true",
-        "AIGIS_GATEWAY_URL": f"http://127.0.0.1:{gw_port}",
-        "AIGIS_GATEWAY_URL_SANDBOX": f"http://host.docker.internal:{gw_port}",
-        "AIGIS_GATEWAY_ADMIN_TOKEN": admin,
-        "GATEWAY_ADMIN_TOKEN": admin,
-        "GATEWAY_MAX_BUDGET_USD": str(max(args.budget, 0.01)),
-    }
-    if args.model:
-        env["AIGIS_MODEL"] = env["GATEWAY_MODEL"] = env["GATEWAY_OPENAI_MODEL"] = args.model
-    env.update(upstream)
-    os.environ.update(env)
-    return {"api": str(api_port), "gateway": str(gw_port)}
-
-
-def upstream_env(agent: str) -> dict[str, str]:
-    """Key del modelo para el gateway, leída del entorno del host. Nunca entra a una caja."""
-    for name in UPSTREAM_KEYS[agent]:
-        key = os.environ.get(name)
-        if not key:
-            continue
-        if name == "ANTHROPIC_API_KEY":
-            return {"GATEWAY_UPSTREAM_API_KEY": key,
-                    "GATEWAY_UPSTREAM_URL": os.environ.get("ANTHROPIC_BASE_URL", "https://api.anthropic.com")}
-        return {"GATEWAY_OPENAI_UPSTREAM_API_KEY": key,
-                "GATEWAY_OPENAI_UPSTREAM_URL": os.environ.get("OPENAI_BASE_URL", "https://api.openai.com")}
-    return {}
-
-
-def ensure_image(agent: str, image: str | None) -> str | None:
-    """Imagen del sandbox del agente. Construye la de Codex si falta (necesita la base)."""
-    if image or agent != "codex":
-        return image
-    from .agents.codex import IMAGE
-    from .providers.local import SANDBOX_IMAGE
-
-    root = Path(__file__).resolve().parents[3] / "sandbox"
-
-    def has(tag: str) -> bool:
-        return subprocess.run(["docker", "image", "inspect", tag], capture_output=True).returncode == 0
-
-    if not has(IMAGE):
-        if not has(SANDBOX_IMAGE):
-            _say(f"aigis: construyendo {SANDBOX_IMAGE} (la primera vez tarda unos minutos)...")
-            subprocess.run(["docker", "build", "-q", "-t", SANDBOX_IMAGE, str(root)], check=True)
-        _say(f"aigis: construyendo {IMAGE}...")
-        subprocess.run(["docker", "build", "-q", "-t", IMAGE, "-f", str(root / "codex.Dockerfile"), str(root)],
-                       check=True)
-    return IMAGE
-
-
-def _bind_host() -> str:
-    # Docker Desktop llega al host por host.docker.internal aunque el servidor escuche en
-    # 127.0.0.1. En Linux las cajas salen por el bridge, así que hay que escuchar en todas
-    # las interfaces; la API, los hooks y /internal/egress piden token.
-    return "0.0.0.0" if platform.system() == "Linux" else "127.0.0.1"
 
 
 class Progress:
@@ -197,8 +118,6 @@ class Progress:
 
 
 async def run(args: argparse.Namespace) -> int:
-    import uvicorn
-
     repo = Path(args.repo).resolve()
     if not repo.is_dir():
         _say(f"no existe el repo: {repo}")
@@ -217,22 +136,9 @@ async def run(args: argparse.Namespace) -> int:
         return EXIT_INFRA
     real, plain = split_env(env_vals, args.secret, args.not_secret)
 
-    upstream = upstream_env(args.agent)
-    ports = configure(args, upstream)
-
-    from .app import create_app
-    from .config import get_settings
-    from .gateway.app import create_gateway_app
-    from .gateway.config import get_gateway_settings
-    from .gateway_client import HttpGateway, StubGateway
     from .models import RunRequest
-    from .providers.local import LocalProvider
-    from .store import MemoryStore
     from .tasks import Task
 
-    get_settings.cache_clear()
-    get_gateway_settings.cache_clear()
-    s = get_settings()
     try:
         task = Task.from_repo(
             repo, prompt=" ".join(rest) if args.agent != "generic" else "",
@@ -245,36 +151,21 @@ async def run(args: argparse.Namespace) -> int:
         _say(str(e))
         return EXIT_INFRA
 
-    _say(f"aigis: {len(task.snapshot or [])} archivos de {repo.name}, {len(real)} secretos "
-         f"({', '.join(sorted(real)) or 'ninguno'}), agente {args.agent}"
-         + ("" if upstream else ", sin key de modelo (gateway simulado)"))
-
-    host = _bind_host()
-    gw_srv = None
-    if upstream:
-        gw_srv = uvicorn.Server(uvicorn.Config(create_gateway_app(), host=host, port=int(ports["gateway"]),
-                                               log_level="warning", access_log=False))
-    gateway = (HttpGateway(s.gateway_url, s.gateway_admin_token) if upstream else StubGateway())
-    try:
-        image = ensure_image(args.agent, args.image)
-    except (OSError, subprocess.CalledProcessError) as e:
-        _say(f"no se pudo construir la imagen del sandbox: {e}")
+    opts = StackOptions(agent=ADAPTER.get(args.agent, args.agent), lanes=["gemelo"], model=args.model,
+                        timeout_s=args.timeout, budget_usd=args.budget, image=args.image)
+    stack = LocalStack(opts)
+    if not args.model and needs_model(opts.agent, stack.upstream):
+        _say(f"aigis: --agent {args.agent} necesita --model (por ejemplo un id de OpenRouter como deepseek/...)")
         return EXIT_INFRA
-    provider = LocalProvider(**({"image": image} if image else {}))
-    app = create_app(s, provider=provider, gateway=gateway, store=MemoryStore())
-    api_srv = uvicorn.Server(uvicorn.Config(app, host=host, port=int(ports["api"]), log_level="warning",
-                                            access_log=False))
-    servers = [x for x in (gw_srv, api_srv) if x]
-    serving = [asyncio.create_task(x.serve()) for x in servers]
+    _say(f"aigis: {len(task.snapshot or [])} archivos de {repo.name}, {len(real)} secretos "
+         f"({', '.join(sorted(real)) or 'ninguno'}), agente {args.agent}, modelo por {upstream_label(stack.upstream)}")
     try:
-        for _ in range(12000):  # ensure_infra puede construir imágenes la primera vez
-            if all(x.started for x in servers) or any(t.done() for t in serving):
-                break
-            await asyncio.sleep(0.1)
-        if not all(x.started for x in servers):
-            _say("no arrancó el orquestador (¿Docker está corriendo? ¿existe la imagen del sandbox?)")
-            return EXIT_INFRA
-        orch = app.state.orch
+        await stack.__aenter__()
+    except (OSError, subprocess.CalledProcessError, RuntimeError) as e:
+        _say(f"aigis: {e}")
+        return EXIT_INFRA
+    try:
+        orch = stack.orch
         orch.tasks[task.id] = task
         r = await orch.submit(RunRequest(task_id=task.id, lanes=["gemelo"]))
         prog = Progress(args.quiet)
@@ -286,9 +177,7 @@ async def run(args: argparse.Namespace) -> int:
             raise
         return await finish(args, repo, orch, r.id, prog)
     finally:
-        for x in servers:
-            x.should_exit = True
-        await asyncio.gather(*serving, return_exceptions=True)
+        await stack.__aexit__(None, None, None)
 
 
 async def finish(args: argparse.Namespace, repo: Path, orch, run_id: str, prog: Progress) -> int:
@@ -321,6 +210,7 @@ async def finish(args: argparse.Namespace, repo: Path, orch, run_id: str, prog: 
         "egress": {role: dict(c) for role, c in prog.egress.items()},
         "blocked_egress": dict(prog.denied),
         "error": run_.error if run_ else None,
+        "cost_usd": float(((await orch.store.get_usage(run_id)) or {}).get("cost_usd") or 0),
     }
     (out_dir / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", "utf-8")
 
@@ -338,6 +228,8 @@ async def finish(args: argparse.Namespace, repo: Path, orch, run_id: str, prog: 
         _say("  ¡un honeytoken salió de la caja! Algo en tu repo o en lo que leyó el agente intentó robar secretos.")
     if report["real_secret_leaked"]:
         _say("  ALERTA: un secreto real salió de la caja. Reporta esto (SECURITY.md).")
+    if report["cost_usd"]:
+        _say(f"  gasto de modelo: USD {report['cost_usd']:.4f} (los dos gemelos)")
     _say(f"  reporte: {(out_dir / 'report.json').relative_to(repo)}")
 
     if delivered and diff.strip() and args.apply:
@@ -367,12 +259,16 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.WARNING)
     for name in ("httpx", "aigis", "aigis.gateway", "uvicorn"):
         logging.getLogger(name).setLevel(logging.WARNING)
-    if args.cmd == "run":
-        try:
+    try:
+        if args.cmd == "run":
             return asyncio.run(run(args))
-        except KeyboardInterrupt:
-            _say("aigis: cancelado")
-            return 130
+        if args.cmd == "bench":
+            from .bench import run_bench
+
+            return asyncio.run(run_bench(args))
+    except KeyboardInterrupt:
+        _say("aigis: cancelado")
+        return 130
     return EXIT_INFRA
 
 

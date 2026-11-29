@@ -1,5 +1,5 @@
 # Historia del diseño
 
-Planes y specs escritos mientras se construía AIgis, antes del código. Se guardan como contexto de por qué el sistema es como es. Ya no describen el estado actual: algunas cosas cambiaron al implementarse, y el provider E2B y el deploy en Render se retiraron.
+Planes, specs y el playbook de ataques escritos durante la hackatón, mientras se construía AIgis. Se guardan como contexto de por qué el sistema es como es. Ya no describen el estado actual: algunas cosas cambiaron al implementarse, y se retiraron el provider E2B, el deploy en Render, la VM de cajas y el panel web.
 
 Lo vigente está en el código y en [`DECISIONES.md`](../DECISIONES.md).

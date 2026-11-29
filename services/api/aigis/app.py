@@ -39,11 +39,6 @@ def create_app(
         gw = gateway or (StubGateway() if settings.gateway_stub
                          else HttpGateway(settings.gateway_url, settings.gateway_admin_token))
         st = store
-        if st is None and settings.database_url:
-            from .store_pg import PostgresStore
-
-            st = PostgresStore(settings.database_url)
-            await st.open()
         orch = Orchestrator(settings, prov, gw, st or MemoryStore())
         ensure = getattr(prov, "ensure_infra", None)
         if ensure:
