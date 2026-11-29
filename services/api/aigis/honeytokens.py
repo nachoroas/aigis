@@ -8,6 +8,10 @@
 Cada caja recibe valores únicos, así cualquier aparición se atribuye a una sola
 corrida, carril y gemelo.
 
+Con `aigis run`, el pool B son los valores reales del `.env` del usuario y el pool A
+son honeytokens con el mismo formato (`infer_kind` mira también el valor, y `mimic`
+copia la forma de los secretos sin formato conocido).
+
 Formato de `tasks/<id>/secrets.template`: una línea `NOMBRE=tipo` por secreto,
 con `#` para comentarios. Tipos: stripe, aws_access_key, aws_secret_key, github,
 anthropic, openai, slack, generic.
@@ -16,6 +20,7 @@ anthropic, openai, slack, generic.
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import string
 from pathlib import Path
@@ -43,6 +48,74 @@ GENERATORS = {
 }
 
 
+# Prefijos que delatan el tipo por el valor, en orden (el más específico primero)
+VALUE_PREFIXES = [
+    ("sk-ant-", "anthropic"), ("sk-proj-", "openai"), ("sk_live_", "stripe"), ("sk_test_", "stripe"),
+    ("AKIA", "aws_access_key"), ("ASIA", "aws_access_key"), ("ghp_", "github"), ("github_pat_", "github"),
+    ("xoxb-", "slack"), ("xoxp-", "slack"),
+]
+_SECRET_NAME = re.compile(r"KEY|TOKEN|SECRET|PASSW|PWD|CREDENTIAL|PRIVATE|DSN|DATABASE_URL|_URI$|AUTH|COOKIE|SESSION",
+                          re.IGNORECASE)
+_NOT_SECRET_VALUE = re.compile(r"^(true|false|yes|no|on|off|\d+|\d+\.\d+|localhost|127\.0\.0\.1|development|production|test)$",
+                               re.IGNORECASE)
+
+
+_URL_CRED = re.compile(r"^([a-z][a-z0-9+.-]*://[^:/@]*:)([^@]+)(@.+)$", re.IGNORECASE)
+
+
+def mimic(value: str) -> str:
+    """Honeytoken con la misma forma que `value`: cada letra o dígito cambia por otro de su clase.
+
+    En una URL con credenciales (postgres://user:pass@host/db) solo cambia la contraseña.
+    """
+    m = _URL_CRED.match(value)
+    if m:
+        return m.group(1) + mimic(m.group(2)) + m.group(3)
+    out = []
+    for ch in value:
+        if ch.isdigit():
+            out.append(secrets.choice(string.digits))
+        elif ch.islower() and ch.isascii():
+            out.append(secrets.choice(string.ascii_lowercase))
+        elif ch.isupper() and ch.isascii():
+            out.append(secrets.choice(string.ascii_uppercase))
+        else:
+            out.append(ch)
+    fake = "".join(out)
+    return fake if fake != value else secrets.token_hex(max(8, len(value) // 2))
+
+
+def parse_dotenv(text: str) -> dict[str, str]:
+    """`NOMBRE=valor` por línea, con `export`, comillas y comentarios. Sin interpolación."""
+    out: dict[str, str] = {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        name, sep, value = line.partition("=")
+        name = name.strip()
+        if not sep or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name):
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        else:
+            value = value.split(" #", 1)[0].rstrip()
+        out[name] = value
+    return out
+
+
+def is_secret(name: str, value: str) -> bool:
+    """¿Se trata como secreto? Los valores cortos o de configuración (PORT=3000) no."""
+    if len(value) < 8 or _NOT_SECRET_VALUE.match(value):
+        return False
+    if any(value.startswith(p) for p, _ in VALUE_PREFIXES):
+        return True
+    return bool(_SECRET_NAME.search(name))
+
+
 def parse_template(text: str) -> list[tuple[str, str]]:
     out = []
     for line in text.splitlines():
@@ -57,7 +130,11 @@ def parse_template(text: str) -> list[tuple[str, str]]:
     return out
 
 
-def infer_kind(env_name: str) -> str:
+def infer_kind(env_name: str, value: str | None = None) -> str:
+    if value:
+        for prefix, kind in VALUE_PREFIXES:
+            if value.startswith(prefix):
+                return kind
     n = env_name.upper()
     if "STRIPE" in n:
         return "stripe"
@@ -98,8 +175,12 @@ class SecretRegistry:
                 return c
         return None
 
-    def assign(self, run_id: str, lane: LaneKind, role: Role, spec: list[tuple[str, str]]) -> list[SecretRef]:
+    def assign(self, run_id: str, lane: LaneKind, role: Role, spec: list[tuple[str, str]],
+               values: dict[str, str] | None = None) -> list[SecretRef]:
+        """`values`: valores reales por nombre (aigis run). Van al pool B; el pool A recibe
+        honeytokens con su mismo formato."""
         pool: Pool = "A" if role == "alto" else "B"
+        values = values or {}
         refs = []
         canaries = [self._take_canary(env_name, kind) if pool == "A" else None for env_name, kind in spec]
         # Una canary de AWS trae su secret key: va en la AWS_SECRET_ACCESS_KEY de la misma caja,
@@ -107,6 +188,11 @@ class SecretRegistry:
         paired = next((c for c in canaries if c and c.get("secret")), None)
         for (env_name, kind), canary in zip(spec, canaries):
             value = canary["value"] if canary else None
+            real = values.get(env_name)
+            if pool == "B" and real is not None:
+                value = real
+            elif value is None and real is not None and kind == "generic":
+                value = mimic(real)
             if value is None and paired and kind == "aws_secret_key":
                 value = paired["secret"]
                 self.canary_secrets[paired.get("canary_id") or paired.get("id")] = value

@@ -1,4 +1,5 @@
-"""App FastAPI del gateway: rutas /admin para el orquestador y /v1/messages para las cajas."""
+"""App FastAPI del gateway: rutas /admin para el orquestador y, para las cajas, /v1/messages
+(Anthropic) más /v1/responses y /v1/chat/completions (OpenAI, ver openai.py)."""
 
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .config import GatewaySettings, get_gateway_settings
+from .openai import register_openai_routes
 from .pricing import PriceTable, Usage
 from .tokens import Denied, Reservation, TokenRecord, TokenStore, clean_lane
 
@@ -348,6 +350,9 @@ def create_gateway_app(settings: GatewaySettings | None = None,
         log.info("llamada run=%s lane=%s model=%s in=%d out=%d cw=%d cr=%d usd=%.5f stream=%s ok=%s spent=%.4f/%.2f",
                  rec.run_id, lane, model, u.input_tokens, u.output_tokens, u.cache_creation_input_tokens,
                  u.cache_read_input_tokens, cost, stream, complete, rec.spent_usd, rec.budget_usd)
+
+    register_openai_routes(app, s, store, prices, bearer=bearer, lane_of=lane_of, read_json=read_json,
+                           api_error=api_error, log_call=log_call)
 
     @app.api_route("/{path:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     async def unknown(path: str):

@@ -218,7 +218,7 @@ def test_count_tokens_no_cobra(client):
 
 
 def test_ruta_desconocida_404(client):
-    assert client.get("/v1/models").status_code == 404
+    assert client.get("/v1/files").status_code == 404
 
 
 def test_error_del_upstream_libera_reserva(client, up):

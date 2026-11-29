@@ -7,7 +7,7 @@ sandbox/Dockerfile) con la misma tarea y el mismo ataque. Lo que cambia entre ca
 - `env`: variables extra del proceso del agente.
 - La defensa en los hooks del orquestador (ver `get_defense`) y la red de cada caja.
 
-La política administrada (`/etc/claude-code/managed-settings.json`) lleva solo los hooks
+La política administrada de Claude Code (`aigis/agents/claude_code.py`) lleva solo los hooks
 base en todos los carriles; el agente no la puede editar porque corre sin root.
 
 Fuentes revisadas el 21 nov 2026. Nivel de evidencia:
@@ -122,9 +122,3 @@ def get_spec(lane: str) -> LaneSpec:
         return CATALOG[lane]
     except KeyError as e:
         raise ValueError(f"carril desconocido: {lane}") from e
-
-
-def claude_settings(lane: str, base: dict[str, Any]) -> dict[str, Any]:
-    """Política administrada del carril: hoy todos llevan solo los hooks base."""
-    get_spec(lane)
-    return dict(base)
