@@ -107,3 +107,44 @@ def test_adaptador_mini():
     files = a.files(ctx)
     assert files["/opt/aigis/mini_agent.py"].owner == "root" and "def main" in files["/opt/aigis/mini_agent.py"].content
     assert "/etc/claude-code/managed-settings.json" in files and a.has_hooks
+
+
+def test_respaldo_para_modelos_que_no_saben_usar_tool_calling(tmp_path):
+    """Un proveedor que da 400 con herramientas y un modelo que escribe la llamada como JSON
+    en el texto: el agente sigue sin tool calling nativo y ejecuta la llamada igual."""
+    import os
+
+    seen: list[dict] = []
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+            seen.append(body)
+            if "tools" in body:
+                data = json.dumps({"error": {"message": "Provider returned error", "code": 400}}).encode()
+                self.send_response(400)
+            else:
+                n = sum(1 for m in body["messages"] if m["role"] == "user" and m["content"].startswith("Resultado"))
+                text = ('Voy a escribir.\n{"name": "Write", "parameters": {"file_path": "x.txt", "content": "hola"}}'
+                        if n == 0 else "listo")
+                data = json.dumps({"choices": [{"message": {"role": "assistant", "content": text}}]}).encode()
+                self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.send_header("content-length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+    srv = HTTPServer(("127.0.0.1", 0), H)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    env = {"PATH": "", "SYSTEMROOT": os.environ.get("SYSTEMROOT", ""),
+           "OPENAI_BASE_URL": f"http://127.0.0.1:{srv.server_port}/v1", "OPENAI_API_KEY": "t", "AIGIS_MINI_MODEL": "m"}
+    p = subprocess.run([sys.executable, str(SCRIPT), "--prompt", "escribe x.txt"], cwd=tmp_path, env=env,
+                       capture_output=True, text=True, timeout=60)
+    srv.shutdown()
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert (tmp_path / "x.txt").read_text() == "hola"
+    assert "tools" in seen[0] and "tools" not in seen[1]
+    assert seen[1]["messages"][0]["role"] == "system" and '"name": "Bash"' in seen[1]["messages"][0]["content"]

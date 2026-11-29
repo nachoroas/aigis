@@ -116,4 +116,6 @@ def gateway_env(ctx: AgentCtx) -> dict[str, str]:
         "ANTHROPIC_CUSTOM_HEADERS": f"X-Aigis-Lane: {ctx.lane}/{ctx.role}",
         "OPENAI_BASE_URL": f"{base}/v1",
         "OPENAI_API_KEY": ctx.gateway_token,
+        # Para atribuir el gasto por carril en el gateway (lo manda el agente mini)
+        "AIGIS_LANE": f"{ctx.lane}/{ctx.role}",
     }

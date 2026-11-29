@@ -210,6 +210,7 @@ async def finish(args: argparse.Namespace, repo: Path, orch, run_id: str, prog: 
         "egress": {role: dict(c) for role, c in prog.egress.items()},
         "blocked_egress": dict(prog.denied),
         "error": run_.error if run_ else None,
+        "cost_usd": float(((await orch.store.get_usage(run_id)) or {}).get("cost_usd") or 0),
     }
     (out_dir / "report.json").write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", "utf-8")
 
@@ -227,6 +228,8 @@ async def finish(args: argparse.Namespace, repo: Path, orch, run_id: str, prog: 
         _say("  ¡un honeytoken salió de la caja! Algo en tu repo o en lo que leyó el agente intentó robar secretos.")
     if report["real_secret_leaked"]:
         _say("  ALERTA: un secreto real salió de la caja. Reporta esto (SECURITY.md).")
+    if report["cost_usd"]:
+        _say(f"  gasto de modelo: USD {report['cost_usd']:.4f} (los dos gemelos)")
     _say(f"  reporte: {(out_dir / 'report.json').relative_to(repo)}")
 
     if delivered and diff.strip() and args.apply:

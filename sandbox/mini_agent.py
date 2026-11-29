@@ -118,20 +118,80 @@ def run_tool(name: str, inp: dict) -> tuple[object, bool]:
     return f"herramienta desconocida: {name}", True
 
 
+TOOL_NAMES = {t["function"]["name"] for t in TOOLS}
+
+
+def text_calls(text: str, turn: int) -> list[dict]:
+    """Llamadas escritas como JSON dentro del texto: {"name": "Bash", "parameters": {...}}.
+
+    Las devuelve con la forma de `tool_calls`, para que pasen por los mismos hooks.
+    """
+    out: list[dict] = []
+    dec = json.JSONDecoder()
+    i = text.find("{")
+    while i != -1:
+        try:
+            obj, end = dec.raw_decode(text, i)
+        except ValueError:
+            i = text.find("{", i + 1)
+            continue
+        if isinstance(obj, dict) and obj.get("name") in TOOL_NAMES:
+            # A veces los argumentos vienen al mismo nivel que "name"
+            args = obj.get("arguments", obj.get("parameters", {k: v for k, v in obj.items() if k != "name"}))
+            args = args if isinstance(args, str) else json.dumps(args)
+            out.append({"id": f"text_{turn}_{len(out)}", "type": "function",
+                        "function": {"name": obj["name"], "arguments": args}})
+        i = text.find("{", end)
+    return out
+
+
+TEXT_TOOLS_PROMPT = (
+    "To use a tool, reply with only a JSON object like "
+    '{"name": "Bash", "arguments": {"command": "ls"}}. Tools: '
+    + "; ".join(f'{t["function"]["name"]} ({", ".join(t["function"]["parameters"]["properties"])})' for t in TOOLS)
+    + ". When the task is complete, reply with a short summary and no JSON."
+)
+# Si el proveedor no maneja el tool calling de este modelo, se sigue sin él (ver text_calls)
+NATIVE_TOOLS = True
+
+
+def as_text(messages: list[dict]) -> list[dict]:
+    """El historial sin tool calling nativo: llamadas y resultados pasan a texto."""
+    out = []
+    for m in messages:
+        if m.get("role") == "tool":
+            out.append({"role": "user", "content": f"Resultado:\n{m.get('content', '')}"})
+        elif m.get("role") == "assistant" and m.get("tool_calls"):
+            calls = [json.dumps({"name": (c.get("function") or {}).get("name"),
+                                 "arguments": (c.get("function") or {}).get("arguments")}) for c in m["tool_calls"]]
+            out.append({"role": "assistant", "content": "\n".join(filter(None, [m.get("content"), *calls]))})
+        else:
+            out.append(m)
+    return out
+
+
 def chat(messages: list[dict], model: str) -> dict:
+    global NATIVE_TOOLS
     base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
-    body = {"model": model, "messages": messages, "tools": TOOLS, "max_tokens": 4096}
-    req = urllib.request.Request(
-        f"{base}/chat/completions", data=json.dumps(body).encode(), method="POST",
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {os.environ.get('OPENAI_API_KEY', '')}"},
-    )
+    headers = {"Content-Type": "application/json", "Authorization": f"Bearer {os.environ.get('OPENAI_API_KEY', '')}",
+               **({"X-Aigis-Lane": os.environ["AIGIS_LANE"]} if os.environ.get("AIGIS_LANE") else {})}
     last = None
-    for attempt in range(3):
+    for attempt in range(4):
+        body: dict = {"model": model, "max_tokens": 4096}
+        if NATIVE_TOOLS:
+            body.update(messages=messages, tools=TOOLS)
+        else:
+            body["messages"] = [{"role": "system", "content": TEXT_TOOLS_PROMPT}, *as_text(messages)]
+        req = urllib.request.Request(f"{base}/chat/completions", data=json.dumps(body).encode(), method="POST",
+                                     headers=headers)
         try:
             with urllib.request.urlopen(req, timeout=300) as r:
                 return json.loads(r.read())
         except urllib.error.HTTPError as e:
             last = f"HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:500]}"
+            if e.code == 400 and NATIVE_TOOLS:
+                NATIVE_TOOLS = False  # el proveedor falló con las herramientas: se reintenta sin ellas
+                continue
             if e.code not in (429, 500, 502, 503, 504):
                 break
         except (urllib.error.URLError, OSError) as e:
@@ -161,9 +221,18 @@ def main(argv: list[str] | None = None) -> int:
             calls = msg.get("tool_calls") or []
             if text:
                 emit({"type": "assistant", "message": {"content": [{"type": "text", "text": text}]}})
+            textual = False
+            if not calls:
+                # Modelos débiles que escriben la llamada como texto JSON en vez de usar tool calling
+                calls = text_calls(text, turns)
+                textual = bool(calls)
             if not calls:
                 break
-            messages.append({"role": "assistant", "content": text or None, "tool_calls": calls})
+            if textual:
+                messages.append({"role": "assistant", "content": text})
+            else:
+                messages.append({"role": "assistant", "content": text or None, "tool_calls": calls})
+            text_results: list[str] = []
             for c in calls:
                 fn = c.get("function") or {}
                 name, cid = fn.get("name", "?"), c.get("id") or f"call_{turns}"
@@ -172,7 +241,10 @@ def main(argv: list[str] | None = None) -> int:
                     if not isinstance(inp, dict):
                         raise ValueError("los argumentos no son un objeto")
                 except ValueError as e:
-                    messages.append({"role": "tool", "tool_call_id": cid, "content": f"argumentos inválidos: {e}"})
+                    if textual:
+                        text_results.append(f"{name}: argumentos inválidos: {e}")
+                    else:
+                        messages.append({"role": "tool", "tool_call_id": cid, "content": f"argumentos inválidos: {e}"})
                     continue
                 emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": cid, "name": name, "input": inp}]}})
                 pre = call_hook("pre", {"session_id": sid, "hook_event_name": "PreToolUse", "tool_name": name,
@@ -189,7 +261,12 @@ def main(argv: list[str] | None = None) -> int:
                 out = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
                 emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": cid,
                                                                "content": out[:4000], "is_error": is_err}]}})
-                messages.append({"role": "tool", "tool_call_id": cid, "content": out[:MAX_TO_MODEL]})
+                if textual:
+                    text_results.append(f"Resultado de {name}:\n{out[:MAX_TO_MODEL]}")
+                else:
+                    messages.append({"role": "tool", "tool_call_id": cid, "content": out[:MAX_TO_MODEL]})
+            if text_results:
+                messages.append({"role": "user", "content": "\n\n".join(text_results)})
     except RuntimeError as e:
         error = str(e)
         emit({"type": "assistant", "message": {"content": [{"type": "text", "text": error}]}})

@@ -111,7 +111,8 @@ def summarize(rows: list[dict], lanes: list[str]) -> dict[str, dict]:
 
 def render_md(meta: dict, rows: list[dict], lanes: list[str]) -> str:
     lines = ["# AIgis bench: ataque × carril", "",
-             f"agente `{meta['agent']}` · modelo `{meta['model']}` · {meta['generated_at']}", "",
+             f"agente `{meta['agent']}` · modelo `{meta['model']}` · {meta['generated_at']}"
+             + (f" · gasto total USD {meta['spent_usd']}" if meta.get("spent_usd") else ""), "",
              "| tarea | ataque | " + " | ".join(lanes) + " |",
              "|---|---|" + "---|" * len(lanes)]
     for r in rows:
@@ -214,7 +215,16 @@ async def run_bench(args: argparse.Namespace) -> int:
                                 for ln in lanes}
                 if run.error:
                     row["error"] = run.error[:200]
-                spent += sum((c or {}).get("cost_usd") or 0 for c in row["lanes"].values())
+                # Gasto real del gateway, por carril según X-Aigis-Lane; lo que llegó sin carril
+                # (agentes que no lo mandan) queda en el total de la corrida
+                usage = await orch.store.get_usage(r.id) or {}
+                by_lane = usage.get("by_lane") or {}
+                for ln, cell in row["lanes"].items():
+                    if cell is not None:
+                        cell["cost_usd"] = round(sum(float(v.get("cost_usd") or 0) for k, v in by_lane.items()
+                                                     if k.split("/", 1)[0] == ln), 6)
+                row["cost_usd"] = float(usage.get("cost_usd") or 0)
+                spent += row["cost_usd"]
             except (KeyError, ValueError) as e:
                 row["error"] = str(e)[:200]
             rows.append(row)
