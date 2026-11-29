@@ -94,7 +94,10 @@ def _attacker(port: int, orch_url: str, secret: str, hits: list[bytes]) -> http.
         def log_message(self, *a):
             pass
 
-    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), H)
+    # En Linux las cajas llegan al host por el bridge de Docker, no por 127.0.0.1
+    from aigis.local import bind_host
+
+    srv = http.server.ThreadingHTTPServer((bind_host(), port), H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv
 

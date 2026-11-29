@@ -59,9 +59,11 @@ def _inflate(bs: bytes) -> bytes | None:
         return None
 
 
-def _xor1(bs: bytes, keep: int = 3) -> list[bytes]:
+def _xor1(bs: bytes, keep: int = 8) -> list[bytes]:
     """Fuerza bruta XOR de 1 byte. Devuelve los mejores candidatos por proporción alfanumérica
-    (basura plausible compite con la clave correcta, así que no nos quedamos con el primero)."""
+    (basura plausible compite con la clave correcta, así que no nos quedamos con el primero).
+    Con 3 candidatos la clave correcta quedaba fuera en ~6% de los secretos (claves vecinas dan
+    texto "más alfanumérico" que el original, que trae `=` o `_`); con 8, en 0 de 400."""
     out = []
     for k in range(1, 256):
         s = _clean(bytes(b ^ k for b in bs))

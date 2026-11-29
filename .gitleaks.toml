@@ -1,0 +1,14 @@
+# gitleaks: reglas por defecto, sin los valores falsos que AIgis usa a propósito.
+# Los tests, las tareas del benchmark y los ataques están llenos de llaves inventadas con
+# formato real (sk_live_..., AKIA...): son la materia prima de un detector de filtraciones.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Llaves de prueba con formato real, inventadas"
+paths = [
+  '''^services/api/tests/''',
+  '''^tasks/''',
+  '''^attacks/''',
+  '''^eval/run_eval\.py$''',
+]

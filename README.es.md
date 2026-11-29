@@ -160,6 +160,6 @@ AIgis nació en Platanus Hack 26 (Santiago, noviembre 2026). Equipo original:
 - Microsoft Agent Framework, FIDES: https://devblogs.microsoft.com/agent-framework/fides/
 - LlamaFirewall: https://arxiv.org/abs/2505.03574
 
-## Seguridad y licencia
+## Contribuir, seguridad y licencia
 
-Para reportar una vulnerabilidad, ver [SECURITY.md](SECURITY.md). AIgis tiene licencia [MIT](LICENSE).
+Para contribuir, ver [CONTRIBUTING.md](CONTRIBUTING.md). Para reportar una vulnerabilidad, ver [SECURITY.md](SECURITY.md). AIgis tiene licencia [MIT](LICENSE).
