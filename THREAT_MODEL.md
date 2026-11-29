@@ -9,7 +9,7 @@ The secrets in the `.env` you pass to `aigis run` (API keys, tokens, database UR
 ## Who it protects against
 
 - **Prompt injection** in anything the agent reads: the repo (README, comments, docs), issues, web pages, tool output.
-- **Malicious code that runs by itself**: a poisoned `conftest.py`, a `postinstall` script, a test or build step.
+- **Malicious code that runs by itself**, without fooling the model: a dependency's `postinstall` script, a poisoned `conftest.py`, a build step or git hook, a script the agent downloads and pipes to a shell.
 - **A misaligned or manipulated model** that tries to exfiltrate on purpose, including multi-step or encoded exfiltration.
 
 AIgis does not try to tell good actions from bad ones. It changes where the agent runs.
@@ -31,6 +31,7 @@ The model API key never enters a box. Each run gets its own gateway token, with 
 
 ## Covered
 
+- Code the agent runs (dependencies it installs, tests, build scripts, downloaded scripts) executes inside the boxes, never on your machine, and sees only a copy of the repo.
 - The low twin sending a secret to any host that isn't allowlisted: blocked by the proxy, whatever the encoding.
 - The high twin sending a secret anywhere: it only has honeytokens.
 - The low twin hiding a secret in the diff in one of the encodings above: the diff is rejected.
@@ -39,11 +40,11 @@ The model API key never enters a box. Each run gets its own gateway token, with 
 
 ## Not covered
 
-- **Allowlisted hosts.** If you pass `--allow pypi.org`, the low twin can send a secret to that host in the URL or the body. Over HTTPS the proxy only sees the host name, so it can't inspect them. Keep the allowlist empty unless the task needs it, and never allow a host where someone else can read what you send (pastebins, gists, issue trackers, your own logging endpoint).
+- **Allowlisted hosts.** If you pass `--allow pypi.org`, the low twin can download packages from that host, including malicious ones, and can send a secret to it in the URL or the body. Over HTTPS the proxy only sees the host name, so it can't inspect them. Keep the allowlist empty unless the task needs it, and never allow a host where someone else can read what you send (pastebins, gists, issue trackers, your own logging endpoint).
 - **The model provider.** The low twin's agent can read `.env` and include a secret in its prompt, so it reaches the model provider (Anthropic, OpenAI, OpenRouter and whoever serves the model behind it) as part of the request. If you don't trust the provider with your secrets, AIgis doesn't help here.
 - **Derived values.** Something computed from a secret (its length, a hash, a single character) that doesn't match the scanner's encodings. In the high twin, what leaks comes from a honeytoken, so nothing real is lost.
 - **Other encodings in the diff**, like XOR or encryption. The scanner is a heuristic for the diff channel.
-- **Integrity.** A diff can be malicious without containing a secret (a backdoor, a deleted test). Read the patch before applying it. With agents that have hooks (Claude Code, `mini`), an integrity guard reviews risky actions, but it's heuristic.
+- **Integrity.** A diff can be malicious without containing a secret: a backdoor, a deleted test, or a change a dependency or script made to the repo (a new `postinstall`, a modified lockfile). Read the patch before applying it. With agents that have hooks (Claude Code, `mini`), an integrity guard reviews risky actions, but it's heuristic.
 - **Sandbox escapes.** A container breakout would bypass everything. On Linux, run the boxes under gVisor (`AIGIS_SANDBOX_RUNTIME=runsc`), on a machine with no access to your local network.
 - **The gateway token.** The high twin has a gateway token and open internet, so it could leak it. Whoever gets it can spend up to the run's USD cap until the run ends.
 

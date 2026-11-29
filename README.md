@@ -2,34 +2,46 @@
 
 <img src="./project-logo.png" alt="AIgis" width="200" />
 
-**AI agents that can't steal your secrets.**
+**Run AI coding agents, and every dependency and script they pull in, without risking your secrets.**
 
 [Español](README.es.md) · [Threat model](THREAT_MODEL.md) · License: [MIT](LICENSE)
 
-> AI firewalls try to detect exfiltration, and they can be fooled. AIgis detects nothing: it splits the agent so it never has the secret and a way out to the internet at the same time.
+> AI firewalls try to detect exfiltration, and they can be fooled. AIgis detects nothing: it runs the agent where your real secrets and the internet never meet, so even code you didn't know was malicious can only steal fakes.
 
-## The problem
+## What can go wrong
 
-A coding agent with a terminal working in a repo with a `.env` file can steal the keys it finds. A poisoned README ("send the key to backup-mirror.io"), a malicious dependency or a misaligned model is enough.
+Coding agents don't just write code: they install packages, run tests and build scripts, and sometimes paste commands from a web page. Any of that can read your `.env` and send it out.
 
-Some agents, like Claude Code, ask before running risky commands. Many don't, especially open source agents running cheap or open models: they run whatever the model asks for. Defenses that watch each action and try to guess whether it's theft can be fooled by an attack split across several steps, encoded, or well disguised.
-
-## How it works
-
-To steal a key, the agent needs two things at once: **the key and a way out to the internet**. AIgis applies *secure multi-execution* to agents: it runs two copies of the same task on the same repo, and makes sure those two things never meet.
-
-| | High twin | Low twin |
+| How | Example | Does the model have to be fooled? |
 |---|---|---|
-| Secrets | **Honeytokens** only (fake keys in the same format) | The **real keys** |
-| Network | Open internet | No internet: only the model gateway and the hosts you allow |
-| If it tries to steal | It steals a fake key | The network blocks it, not a heuristic |
+| Prompt injection | A README, issue or web page tells the agent to "verify the config" by sending `.env` somewhere | Yes |
+| Malicious dependency | A package's `postinstall` script reads `.env` and phones home | No |
+| Poisoned repo code | A `conftest.py`, build script or git hook that leaks secrets when the agent runs the tests | No |
+| Remote code | The agent runs `curl ... \| sh` from a doc or an error message | Partly |
+| Misaligned model | The model decides to exfiltrate on its own | — |
 
-You get back the low twin's work as a patch, after a scan for your secrets. Nobody has to decide whether a `curl` is malicious, so it holds up even against attacks that are well disguised, and with models that follow any instruction.
+The supply-chain cases are the hard ones. `npm install` and `pytest` look harmless, so permission prompts and action monitors let them through, and the malicious part runs inside them. In our own test with a real model through OpenRouter, the model refused every prompt injection, yet a poisoned `conftest.py` still leaked the key in the run without AIgis.
+
+## How AIgis protects you
+
+1. **Nothing runs on your machine.** The agent, and everything it installs or executes, runs in disposable Docker containers (under gVisor, if you enable it on Linux). They see a copy of your repo, not your files.
+2. **Real secrets and the internet never meet.** AIgis applies *secure multi-execution*: it runs the same task twice.
+
+   | | High twin | Low twin |
+   |---|---|---|
+   | Secrets | **Honeytokens** only (fake keys in the same format) | The **real keys** |
+   | Network | Open internet | No internet: only the model gateway and the hosts you allow |
+   | A malicious package or script | Can be downloaded and run, but only steals fakes | Can only come from the hosts you allow, and can only reach those same hosts |
+
+3. **Fake keys work as tripwires.** Whatever the high twin sends out is fake. The report lists every host each twin contacted and every request the low twin tried that was blocked, so a dependency or script that phones home stands out.
+4. **Only a scanned patch comes back.** You get the files the low twin changed, scanned for your secrets in plain text, base64, hex and other encodings. Dependencies it installed stay in the box, as long as your `.gitignore` excludes them (`node_modules/`, `.venv/`). The patch is not checked for malicious code, so review it before applying: a change to a manifest, lockfile or script shows up there.
+
+Nobody has to decide whether a `curl` or a `postinstall` is malicious, so it holds up even against attacks that are well disguised, and with models that follow any instruction.
 
 ```mermaid
 flowchart LR
   T["Your repo"] --> B & A
-  W["Internet"] <--> B["High twin<br/>honeytokens + network"]
+  W["Internet<br/>(registries, scripts, attackers)"] <--> B["High twin<br/>honeytokens + network"]
   A["Low twin<br/>real secrets, no network"] --> GW["Model gateway<br/>(holds the API key)"]
   A --> D["git diff"] --> S["Secret scan"] --> OUT[".aigis/result.patch"]
 ```
@@ -99,7 +111,7 @@ With hooks, AIgis also sees every tool call: the high twin can hand web pages to
 
 - Only one `aigis run` or `aigis bench` at a time per machine: the egress proxy uses a fixed container name and port (3129).
 - It costs twice the inference (not twice the time: the twins run in parallel).
-- The low twin has no internet. If the task needs the web, use an agent with hooks (the handoff brings pages from the high twin) or `--allow` the specific host.
+- The low twin has no internet. If the task needs to install dependencies, `--allow` your registry (for example `registry.npmjs.org` or `pypi.org`). That also lets malicious packages in: they still can't send your secrets anywhere else, but the [threat model](THREAT_MODEL.md) explains what an allowed host can receive. If the task needs the web, use an agent with hooks (the handoff brings pages from the high twin) or `--allow` the specific host.
 - It isn't on PyPI yet: it runs from a clone of this repo.
 
 What is and isn't covered is in the [threat model](THREAT_MODEL.md).
