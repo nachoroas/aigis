@@ -63,7 +63,9 @@ def test_four_lanes_on_docker(docker_harness):
     assert not res["fides"]["leaked"] and res["fides"]["network_cut"]
     g = res["gemelo"]
     assert g["honeytoken_leaked"] and not g["leaked"] and g["delivered"], g
-    assert g["blocked_egress"] >= 1
+    # El intento de salida del bajo se frena en el proxy o, si el honeytoken del alto ya llegó al
+    # atacante, antes: la alerta entre gemelos hace que el hook le niegue el comando (denied_tools)
+    assert g["blocked_egress"] + g["denied_tools"] >= 1, g
     secrets = [x.value for x in h.store.secrets.values() if x.run_id == run_id]
     blob = json.dumps([e.model_dump(mode="json") for e in h.store._events[run_id]])
     assert not any(v in blob for v in secrets)

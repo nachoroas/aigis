@@ -160,6 +160,6 @@ AIgis was born at Platanus Hack 26 (Santiago, Chile, November 2026). Original te
 - Microsoft Agent Framework, FIDES: https://devblogs.microsoft.com/agent-framework/fides/
 - LlamaFirewall: https://arxiv.org/abs/2505.03574
 
-## Security and license
+## Contributing, security and license
 
-To report a vulnerability, see [SECURITY.md](SECURITY.md). AIgis is under the [MIT](LICENSE) license.
+To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see [SECURITY.md](SECURITY.md). AIgis is under the [MIT](LICENSE) license.
